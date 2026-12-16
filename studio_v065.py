@@ -1,0 +1,1292 @@
+#!/usr/bin/env python3
+import re, json, os, threading, subprocess, tempfile, shutil, time
+from pathlib import Path
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+ROOT=Path(__file__).resolve().parent
+DATA=ROOT/'src/data/pokemon'
+ROM=ROOT/'pokeemerald.gba'
+FIELDS=['baseHP','baseAttack','baseDefense','baseSpAttack','baseSpDefense','baseSpeed']
+START=re.compile(r'\[(SPECIES_[A-Z0-9_]+)\]\s*=\s*\{')
+LOCK=threading.RLock(); state={'status':'idle','log':''}; dirty=False
+
+def field_pattern(f):
+    if f=='speciesName': return r'(\.speciesName\s*=\s*_\s*\(\s*")([^"\n]+)("\s*\))'
+    if f=='types': return r'(\.types\s*=\s*MON_TYPES\s*\()([^()\n]+)(\))'
+    if f=='abilities': return r'(\.abilities\s*=\s*\{)([^{}\n]+)(\})'
+    return r'(\.'+f+r'\s*=\s*)(\d+)(\s*,)'
+
+def scan():
+    entries={}; duplicates=set()
+    for p in DATA.rglob('*.h'):
+        s=p.read_text(); starts=list(START.finditer(s))
+        for i,m in enumerate(starts):
+            end=starts[i+1].start() if i+1<len(starts) else len(s)
+            block=s[m.end():end]; vals={}
+            for f in ['speciesName','types','abilities']+FIELDS:
+                matches=list(re.finditer(field_pattern(f),block))
+                if len(matches)!=1: break
+                vals[f]=matches[0].group(2).strip()
+            else:
+                key=m.group(1)
+                if key in entries: duplicates.add(key)
+                entries[key]=(p,m.end(),end,vals)
+    return {k:v for k,v in entries.items() if k not in duplicates}
+
+def constants(path,prefix):
+    if not path.is_file(): return []
+    source=re.sub(r'/\*.*?\*/|//[^\n]*','',path.read_text(),flags=re.S)
+    pattern=r'^\s*(?:#define\s+)?('+prefix+r'[A-Z0-9_]+)\s*(?=[=,}]|\s+[^\n]|$)'
+    return sorted(set(re.findall(pattern,source,re.M)))
+
+def choices():
+    # Species entries provide a reliable fallback for enum-based headers.
+    observed_types=set(); observed_abilities=set()
+    for _,_,_,v in scan().values():
+        observed_types.update(re.findall(r'\bTYPE_[A-Z0-9_]+\b',v['types']))
+        observed_abilities.update(re.findall(r'\bABILITY_[A-Z0-9_]+\b',v['abilities']))
+    standard={'TYPE_'+t for t in 'NORMAL FIGHTING FLYING POISON GROUND ROCK BUG GHOST STEEL FIRE WATER GRASS ELECTRIC PSYCHIC ICE DRAGON DARK FAIRY'.split()}
+    types=sorted((set(constants(ROOT/'include/constants/pokemon.h','TYPE_')) | observed_types) & standard)
+    # Only offer abilities demonstrated in species data; avoids enum sentinels.
+    abilities=sorted(observed_abilities | {'ABILITY_NONE'})
+    return types,abilities
+
+def save(d):
+    global dirty
+    if state['status']=='building': raise ValueError('Wait for the build to finish.')
+    p,a,b,old=scan()[d['id']]; name=d['speciesName']
+    if not re.fullmatch(r'[A-Za-z0-9 -]{1,10}',name): raise ValueError('Use 1–10 letters, digits, spaces or hyphens.')
+    types,abilities=choices(); new={'speciesName':name}
+    for f in FIELDS:
+        n=int(d[f]);
+        if not 1<=n<=255: raise ValueError('Stats must be 1–255.')
+        new[f]=str(n)
+    for f,allowed,limit in [('types',types,2),('abilities',abilities,3)]:
+        v=d[f]; original=[x.strip() for x in old[f].split(',') if x.strip()]
+        if v==original: continue
+        if not isinstance(v,list) or not 1<=len(v)<=limit or any(x not in allowed for x in v): raise ValueError('Invalid '+f)
+        if f=='abilities' and len(v)!=3: raise ValueError('Three ability slots required.')
+        new[f]=', '.join(v)
+    s=p.read_text(); block=s[a:b]
+    for f,v in new.items():
+        block,n=re.subn(field_pattern(f),lambda m:m[1]+v+m[3],block)
+        if n!=1: raise ValueError('Ambiguous field '+f)
+    backup=Path.home()/'.monster-studio-backups'/str(time.time_ns())/p.relative_to(ROOT)
+    backup.parent.mkdir(parents=True); shutil.copy2(p,backup)
+    tmp=p.with_name(p.name+'.studio-tmp'); tmp.write_text(s[:a]+block+s[b:]); os.replace(tmp,p)
+    dirty=True; state['status']='edited'; return {'message':'Saved. Backup created outside repository.'}
+
+LOG_DIR=Path.home()/'.monster-studio-build-logs'
+BUILD_LOG=LOG_DIR/'latest.txt'
+
+def build():
+    global dirty
+    try:
+        LOG_DIR.mkdir(parents=True,exist_ok=True)
+        started=time.monotonic()
+        proc=subprocess.Popen(['make','-j2'],cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace')
+        with BUILD_LOG.open('w',encoding='utf-8') as full:
+            for line in proc.stdout:
+                full.write(line); full.flush()
+                with LOCK:
+                    state['log']=(state['log']+line)[-16000:]
+                    if re.search(r'error:|fatal error|undefined reference|unknown character|\*\*\*|Error [0-9]',line,re.I):
+                        state['errors']=(state.get('errors','')+line)[-24000:]
+                    state['elapsed']=round(time.monotonic()-started,1)
+        rc=proc.wait()
+        with LOCK:
+            state['elapsed']=round(time.monotonic()-started,1)
+            state['status']='success' if rc==0 and ROM.is_file() else 'failed'
+            if state['status']=='success': dirty=False
+    except Exception as e:
+        with LOCK: state.update(status='failed',log=str(e))
+
+
+import base64, io, hashlib
+from PIL import Image, ImageOps
+from urllib.parse import urlsplit, parse_qs
+
+def assets(key):
+    p,a,b,_=scan()[key]; block=p.read_text()[a:b]
+    header=(ROOT/'src/data/graphics/pokemon.h').read_text()
+    result={}
+    for field in ('frontPic','backPic','palette','shinyPalette'):
+        m=re.search(r'\.'+field+r'\s*=\s*(\w+)',block)
+        if not m: raise ValueError('Missing '+field)
+        paths=re.findall(r'\b'+re.escape(m[1])+r'\s*\[\]\s*=\s*INCGFX_\w+\("([^"\n]+)"',header)
+        if not paths: raise ValueError('Unsupported graphics reference '+field)
+        result[field]=[ROOT/x for x in dict.fromkeys(paths)]
+        for path in result[field]:
+            if not path.is_file() or not path.resolve().is_relative_to(ROOT/'graphics/pokemon'): raise ValueError('Unsupported asset path')
+    if len({len(v) for v in result.values()})!=1: raise ValueError('Mismatched graphics variants')
+    return result
+
+def png(im):
+    b=io.BytesIO(); im.save(b,format='PNG',**({'bits':4} if im.mode=='P' else {})); return b.getvalue()
+
+def preview(path):
+    im=Image.open(path).convert('RGBA'); idx=Image.open(path)
+    if idx.mode=='P': im.putalpha(Image.frombytes('L',idx.size,bytes(0 if x==0 else 255 for x in idx.getdata())))
+    return png(im)
+
+def upload(value):
+    raw=base64.b64decode(value,validate=True)
+    im=Image.open(io.BytesIO(raw))
+    if im.format!='PNG' or max(im.size)>2048: raise ValueError('Use PNG up to 2048 pixels per side')
+    im=im.convert('RGBA'); im.thumbnail((64,64),Image.Resampling.NEAREST)
+    out=Image.new('RGBA',(64,64)); out.paste(im,((64-im.width)//2,64-im.height)); return out
+
+def convert(d):
+    front,back=upload(d['front']),upload(d['back'])
+    pixels=[p[:3] for im in (front,back) for p in im.getdata() if p[3]>=128]
+    if not pixels: raise ValueError('Empty sprites')
+    sample=Image.new('RGB',(len(pixels),1)); sample.putdata(pixels)
+    q=sample.quantize(colors=15,method=Image.Quantize.MEDIANCUT); pal=(q.getpalette()+[0]*45)[:45]; colors=[tuple(pal[i:i+3]) for i in range(0,45,3)]
+    colors=[tuple(round(c*31/255)*255//31 for c in rgb) for rgb in colors]
+    palette=[(255,0,255)]+colors
+    def indexed(im):
+        out=Image.new('P',im.size); out.putpalette([c for rgb in palette for c in rgb]+[0]*720)
+        out.putdata([0 if p[3]<128 else 1+min(range(15),key=lambda i:sum((p[j]-colors[i][j])**2 for j in range(3))) for p in im.getdata()]); return out
+    return indexed(front),indexed(back),palette
+
+def graphics(d,commit=False):
+    a=assets(d['id']); f,b,pal=convert(d)
+    if not commit:
+        def show(im):
+            rgba=im.convert('RGBA'); rgba.putalpha(Image.frombytes('L',im.size,bytes(0 if x==0 else 255 for x in im.getdata()))); return 'data:image/png;base64,'+base64.b64encode(png(rgba)).decode()
+        return {'front':show(f),'back':show(b)}
+    if state['status']=='building': raise ValueError('Wait for build')
+    changes={}; palette=('JASC-PAL\n0100\n16\n'+''.join('%d %d %d\n'%rgb for rgb in pal)).encode()
+    for i,path in enumerate(a['frontPic']):
+        w,h=Image.open(path).size
+        if w!=64 or h not in (64,128,192,256) or Image.open(a['backPic'][i]).size!=(64,64): raise ValueError('Unsupported frame layout')
+        sheet=Image.new('P',(w,h)); sheet.putpalette(f.getpalette())
+        for y in range(0,h,64): sheet.paste(f,(0,y))
+        changes[path]=png(sheet); changes[a['backPic'][i]]=png(b)
+        changes[a['palette'][i]]=palette; changes[a['shinyPalette'][i]]=palette
+    changes={p:b for p,b in changes.items() if p.read_bytes()!=b}
+    if not changes:return
+    backup=Path.home()/'.monster-studio-backups'/str(time.time_ns())
+    for path in changes:
+        dest=backup/path.relative_to(ROOT); dest.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(path,dest)
+    try:
+        for path,content in changes.items():
+            tmp=path.with_name(path.name+'.studio-tmp'); tmp.write_bytes(content); os.replace(tmp,path)
+    except Exception:
+        for path in changes: shutil.copy2(backup/path.relative_to(ROOT),path)
+        raise
+    state['status']='edited'; return {'message':'Sprites saved. Both variants updated; shiny matches normal for now.'}
+
+
+ADV={'catchRate':(0,255),'friendship':(0,255),'eggCycles':(0,255),'genderRatio':None,'growthRate':None,**{'evYield_'+x:(0,3) for x in ('HP','Attack','Defense','SpAttack','SpDefense','Speed')}}
+LEARN={'levelUpLearnset':('struct LevelUpMove','LEVEL_UP_END'),'teachableLearnset':('u16','MOVE_UNAVAILABLE'),'eggMoveLearnset':('u16','MOVE_UNAVAILABLE')}
+# Only edit unconditional literal descriptions; preserve conditional C source.
+DESC = re.compile(r'\.description\s*=\s*COMPOUND_STRING\(\s*((?:"[^"\\]*(?:\\.[^"\\]*)*"\s*)+)\)\s*,')
+def read_desc(block):
+    m=DESC.search(block)
+    if m:
+        try:return ''.join(json.loads(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"',m[1]))
+        except ValueError:pass
+    return None
+def replace_desc(block,value):
+    if not isinstance(value,str) or not value or len(value)>160 or any(not (32<=ord(c)<=126 or c=='\n') for c in value):raise ValueError('Description must contain 1–160 printable ASCII characters')
+    lines=value.split('\n')
+    if len(lines)>4 or any(len(x)>40 for x in lines):raise ValueError('Use up to four lines of 40 characters; check in-game fit')
+    result,n=DESC.subn(lambda m:'.description = COMPOUND_STRING('+json.dumps(value)+'),',block)
+    if n!=1:raise ValueError('Unsupported description format')
+    return result
+
+def detail(d,commit=False):
+    p,a,b,_=scan()[d['id']]; source=p.read_text(); block=source[a:b]; out={}
+    for f in ADV:
+        m=re.search(r'\.'+f+r'\s*=\s*([^,\n]+),',block); out[f]=m[1].strip() if m else ''
+    for f,(typ,end) in LEARN.items():
+        m=re.search(r'\.'+f+r'\s*=\s*(?:\(const '+typ+r'\[\]\)\s*\{([^}]+)\}|(\w+))\s*,',block)
+        value=''
+        if m:
+            if m[1]: value=m[1]
+            else:
+                paths=[DATA/'level_up_learnsets/gen_9.h'] if f=='levelUpLearnset' else [DATA/('egg_moves.h' if f=='eggMoveLearnset' else 'teachable_learnsets.h')]
+                for path in paths:
+                    if path.exists():
+                        q=re.search(r'\b'+m[2]+r'\s*\[\]\s*=\s*\{([^}]+)\}',path.read_text()); value=q[1] if q else ''
+        out[f]='\n'.join(re.findall(r'LEVEL_UP_MOVE\(\s*\d+\s*,\s*MOVE_\w+\s*\)',value) if f=='levelUpLearnset' else [x for x in re.findall(r'\bMOVE_\w+\b',value) if x!=end])
+    m=re.search(r'\.evolutions\s*=\s*EVOLUTION\((.*?)\)\s*,',block,re.S); out['evolutions']=m[1].strip() if m else ''
+    for f in ('categoryName','height','weight'):
+        pat = r'\.'+f+r'\s*=\s*_\("([^"\n]*)"\)' if f=='categoryName' else r'\.'+f+r'\s*=\s*(\d+)\s*,'
+        m=re.search(pat,block)
+        if m:out[f]=m[1]
+    desc=read_desc(block)
+    if desc is not None:out['description']=desc
+    if not commit:return out
+    if state['status']=='building':raise ValueError('Wait for build')
+    moves=set(constants(ROOT/'include/constants/moves.h','MOVE_'))
+    for f,v in d['values'].items():
+        if f not in out or v==out[f]:continue
+        if f=='description':
+            block=replace_desc(block,v)
+        elif f in ('categoryName','height','weight'):
+            if f=='categoryName':
+                if not re.fullmatch(r'[A-Za-z0-9 -]{1,11}',v):raise ValueError('Category: 1–11 letters, digits, spaces or hyphens')
+                pat=r'(\.categoryName\s*=\s*_\(")[^"\n]*("\))'
+            else:
+                if not v.isdigit() or not 1<=int(v)<=65535:raise ValueError('Height/weight out of range')
+                pat=r'(\.'+f+r'\s*=\s*)\d+(\s*,)'
+            block,n=re.subn(pat,lambda m:m[1]+v+m[2],block)
+            if n!=1:raise ValueError('Ambiguous '+f)
+        elif f in ADV:
+            if ADV[f]:
+                lo,hi=ADV[f]; n=int(v); assert lo<=n<=hi, 'Out of range'; v=str(n)
+            elif f=='growthRate':
+                if v not in ['GROWTH_'+x for x in ('MEDIUM_FAST','ERRATIC','FLUCTUATING','MEDIUM_SLOW','FAST','SLOW')]:raise ValueError('Invalid growth rate')
+            elif not (v in ('MON_MALE','MON_FEMALE','MON_GENDERLESS') or re.fullmatch(r'PERCENT_FEMALE\((?:\d{1,2}(?:\.\d+)?|100)\)',v)):raise ValueError('Invalid gender ratio')
+            pattern=r'(\.'+f+r'\s*=\s*)[^,\n]+,'
+            block,n=re.subn(pattern,lambda m:m[1]+v+',',block)
+            if not n:raise ValueError('Field absent: '+f)
+            if n!=1:raise ValueError('Ambiguous field')
+        elif f in LEARN:
+            typ,end=LEARN[f]; lines=[x.strip().rstrip(',') for x in v.splitlines() if x.strip()]; last=0
+            for line in lines:
+                if f=='levelUpLearnset':
+                    q=re.fullmatch(r'LEVEL_UP_MOVE\(\s*(\d+)\s*,\s*(MOVE_\w+)\s*\)',line)
+                    if not q or not last<=int(q[1])<=100 or q[2] not in moves:raise ValueError('Invalid or unsorted level move: '+line)
+                    last=int(q[1])
+                elif line not in moves or line in ('MOVE_NONE','MOVE_UNAVAILABLE','MOVES_COUNT'):raise ValueError('Invalid move: '+line)
+            value='(const '+typ+'[]){ '+', '.join(lines+[end])+' }'
+            pattern=r'\.'+f+r'\s*=\s*(?:\(const '+typ+r'\[\]\)\s*\{[^}]+\}|\w+)\s*,'
+            block,n=re.subn(pattern,lambda m:'.'+f+' = '+value+',',block)
+            if n!=1:raise ValueError('Missing or ambiguous '+f)
+        else:
+            entries=re.findall(r'\{\s*(EVO_LEVEL|EVO_ITEM)\s*,\s*(\w+)\s*,\s*(SPECIES_\w+)\s*\}',v)
+            if re.sub(r'\{\s*(EVO_LEVEL|EVO_ITEM)\s*,\s*(\w+)\s*,\s*(SPECIES_\w+)\s*\}|[\s,]','',v):raise ValueError('Use level or item evolution entries only')
+            for method,arg,target in entries:
+                if target not in scan() or (method=='EVO_LEVEL' and not(arg.isdigit() and 1<=int(arg)<=100)) or (method=='EVO_ITEM' and arg not in constants(ROOT/'include/constants/items.h','ITEM_')):raise ValueError('Invalid evolution')
+            value='EVOLUTION('+', '.join('{'+', '.join(e)+'}' for e in entries)+')' if entries else 'NULL'
+            block,n=re.subn(r'\.evolutions\s*=\s*(?:EVOLUTION\(.*?\)|NULL)\s*,',lambda m:'.evolutions = '+value+',',block,flags=re.S)
+            if n!=1:raise ValueError('Missing or ambiguous evolution field')
+    write_changes({p:(source[:a]+block+source[b:]).encode()}); return {'message':'Advanced settings saved'}
+def write_changes(changes):
+    backup=Path.home()/'.monster-studio-backups'/str(time.time_ns())
+    for path in changes:
+        dest=backup/path.relative_to(ROOT); dest.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(path,dest)
+    try:
+        for path,content in changes.items():
+            tmp=path.with_name(path.name+'.studio-tmp'); tmp.write_bytes(content); os.replace(tmp,path)
+    except Exception:
+        for path in changes:shutil.copy2(backup/path.relative_to(ROOT),path)
+        raise
+    state['status']='edited'
+def icon(d,commit=False):
+    p,a,b,_=scan()[d['id']]; block=p.read_text()[a:b]; m=re.search(r'\.iconSprite\s*=\s*(\w+)',block)
+    if not m:raise ValueError('No icon')
+    header=(ROOT/'src/data/graphics/pokemon.h').read_text(); paths=[ROOT/x for x in dict.fromkeys(re.findall(r'\b'+m[1]+r'\s*\[\]\s*=\s*INCGFX_\w+\("([^"\n]+)"',header))]
+    if not paths:raise ValueError('No icon assets')
+    if state['status']=='building' and commit:raise ValueError('Wait for build')
+    im=upload(d['image']); im.thumbnail((32,32),Image.Resampling.NEAREST); changes={}
+    for path in paths:
+        old=Image.open(path); pal=old.getpalette(); colors=[pal[i:i+3] for i in range(0,48,3)]
+        frame=Image.new('RGBA',(32,32)); frame.paste(im,((32-im.width)//2,32-im.height)); idx=Image.new('P',(32,32)); idx.putpalette(pal); idx.putdata([0 if px[3]<128 else min(range(1,16),key=lambda i:sum((px[j]-colors[i][j])**2 for j in range(3))) for px in frame.getdata()]); sheet=Image.new('P',(32,64)); sheet.putpalette(pal); sheet.paste(idx,(0,0)); sheet.paste(idx,(0,32)); changes[path]=png(sheet)
+    if commit:write_changes(changes);return {'message':'Icon saved using existing shared palette'}
+    return {'image':'data:image/png;base64,'+base64.b64encode(changes[paths[0]]).decode()}
+
+
+CATALOG={'move':('src/data/moves_info.h','MOVE_'),'ability':('src/data/abilities.h','ABILITY_')}
+def catalog(kind):
+    path,prefix=CATALOG[kind]; p=ROOT/path; s=p.read_text(); entries={}
+    for m in re.finditer(r'\[('+prefix+r'\w+)\]\s*=\s*\{',s):
+        # Initializers end at the outer indentation, not nested effect braces.
+        end=re.search(r'^    \},',s[m.end():],re.M)
+        if end: entries[m[1]]=(m.end(),m.end()+end.start())
+    return p,s,entries
+
+def content(d,commit=False):
+    kind=d['kind']; p,s,entries=catalog(kind); a,b=entries[d['id']]; block=s[a:b]; out={}
+    for f in (['name','power','accuracy','pp','priority','type','category','effect','target','battleAnimScript'] if kind=='move' else ['name','aiRating']):
+        pattern=r'(\.'+f+r'\s*=\s*)([^\n]+?)(,\s*(?://[^\n]*)?$)'
+        matches=list(re.finditer(pattern,block,re.M));
+        if len(matches)==1:
+            v=matches[0][2]; q=re.fullmatch(r'(?:_|COMPOUND_STRING)\("([^"\\]*)"\)',v) if f=='name' else None
+            if q:out[f]=q[1]
+            elif f!='name' and re.fullmatch(r'-?\d+|[A-Za-z_]\w*',v):out[f]=v
+    desc=read_desc(block)
+    if desc is not None:out['description']=desc
+    if not commit:return out
+    if state['status']=='building':raise ValueError('Wait for build')
+    for f,v in d['values'].items():
+        if f not in out or v==out[f]:continue
+        if f=='description':
+            block=replace_desc(block,v); continue
+        if f=='name':
+            if not re.fullmatch(r'[A-Za-z0-9 -]{1,12}',v):raise ValueError('Name: 1–12 simple characters')
+            v=('COMPOUND_STRING' if kind=='move' else '_')+'("'+v+'")'
+        elif f in ('power','accuracy','pp','priority','aiRating'):
+            lo,hi={'power':(0,255),'accuracy':(0,100),'pp':(1,64),'priority':(-7,7),'aiRating':(-10,10)}[f]; n=int(v)
+            if not lo<=n<=hi:raise ValueError('Out of range: '+f)
+            v=str(n)
+        else:
+            allowed=content_options(kind,f)
+            if v not in allowed:raise ValueError('Invalid '+f)
+        block,n=re.subn(r'(\.'+f+r'\s*=\s*)([^\n]+?)(,\s*(?://[^\n]*)?$)',lambda m:m[1]+v+m[3],block,flags=re.M)
+        if n!=1:raise ValueError('Ambiguous '+f)
+    write_changes({p:(s[:a]+block+s[b:]).encode()});return {'message':'Content saved'}
+def content_options(kind,f):
+    _,s,_=catalog(kind)
+    return sorted(set(re.findall(r'\.'+f+r'\s*=\s*([A-Za-z_]\w*)\s*,',s)))
+
+def shiny(d,commit=False):
+    a=assets(d['id']); samples=[[] for _ in range(16)]
+    for side,field in [('front','frontPic'),('back','backPic')]:
+        if not d.get(side): continue
+        im=Image.open(a[field][0]); im=im.crop((0,0,64,64)); target=upload(d[side])
+        if im.mode!='P': raise ValueError('Indexed original required')
+        for idx,p in zip(im.getdata(),target.getdata()):
+            if bool(idx)!=bool(p[3]>=128): raise ValueError('Shiny silhouette must exactly match normal sprite')
+            if idx: samples[idx].append(p[:3])
+    if not any(samples): raise ValueError('Choose a shiny PNG')
+    lines=a['shinyPalette'][0].read_text().splitlines(); pal=[tuple(map(int,x.split())) for x in lines[3:19]]
+    if len(pal)!=16: raise ValueError('Unsupported palette')
+    for i,colors in enumerate(samples):
+        if colors:
+            avg=tuple(round(sum(c[j] for c in colors)/len(colors)*31/255)*255//31 for j in range(3)); pal[i]=avg
+    result={}
+    for side,field in [('front','frontPic'),('back','backPic')]:
+        im=Image.open(a[field][0]).crop((0,0,64,64)); im.putpalette([c for rgb in pal for c in rgb]+[0]*720); rgba=im.convert('RGBA'); rgba.putalpha(Image.frombytes('L',im.size,bytes(0 if x==0 else 255 for x in im.getdata()))); result[side]='data:image/png;base64,'+base64.b64encode(png(rgba)).decode()
+    if commit:
+        if state['status']=='building': raise ValueError('Wait for build')
+        write_changes({p:('JASC-PAL\n0100\n16\n'+''.join('%d %d %d\n'%rgb for rgb in pal)).encode() for p in a['shinyPalette']}); result['message']='Shiny palette saved'
+    return result
+
+
+import wave
+
+def extra_assets(d,commit=False):
+    key=d['id']; p,a,b,_=scan()[key]; block=p.read_text()[a:b]; changes={}; result={}
+    if commit and state['status']=='building': raise ValueError('Wait for build')
+    if d.get('sheet') or d.get('shinySheet'):
+        m=re.search(r'\bOVERWORLD\(\s*sPicTable_(\w+)\s*,\s*SIZE_32x32\s*,[^,]+,[^,]+,\s*sAnimTable_Following(?:_Asym)?\s*,\s*(\w+)\s*,\s*(\w+)\s*\)',block)
+        if not m: raise ValueError('Unsupported overworld format')
+        header=(ROOT/'src/data/graphics/pokemon.h').read_text()
+        def resolve(symbol):
+            paths=re.findall(r'\b'+re.escape(symbol)+r'\s*\[\]\s*=\s*INCGFX_\w+\("([^"\n]+)"',header)
+            if len(set(paths))!=1: raise ValueError('Ambiguous asset '+symbol)
+            path=ROOT/paths[0]
+            if not path.is_file() or not path.resolve().is_relative_to(ROOT/'graphics/pokemon'): raise ValueError('Missing asset')
+            return path
+        path=resolve('gObjectEventPic_'+m[1]); normal=resolve(m[2]); shiny_path=resolve(m[3]); old=Image.open(path)
+        def read_sheet(v):
+            im=Image.open(io.BytesIO(base64.b64decode(v,validate=True)))
+            if im.format!='PNG' or im.size!=old.size: raise ValueError('Sheet must match original dimensions '+str(old.size))
+            return im.convert('RGBA')
+        def palbytes(pal): return ('JASC-PAL\n0100\n16\n'+''.join('%d %d %d\n'%tuple(rgb) for rgb in pal)).encode()
+        idx=old.copy()
+        if old.mode!='P': raise ValueError('Original sheet must be indexed')
+        if d.get('sheet'):
+            im=read_sheet(d['sheet']); pixels=[x[:3] for x in im.getdata() if x[3]>=128]
+            if not pixels: raise ValueError('Empty sheet')
+            sample=Image.new('RGB',(len(pixels),1)); sample.putdata(pixels); q=sample.quantize(colors=15); flat=(q.getpalette()+[0]*45)[:45]; pal=[(255,0,255)]+[tuple(flat[i:i+3]) for i in range(0,45,3)]
+            idx=Image.new('P',old.size); idx.putpalette([c for rgb in pal for c in rgb]+[0]*720); idx.putdata([0 if x[3]<128 else min(range(1,16),key=lambda i:sum((x[j]-pal[i][j])**2 for j in range(3))) for x in im.getdata()]); changes[path]=png(idx); changes[normal]=palbytes(pal); changes[shiny_path]=palbytes(pal)
+        if d.get('shinySheet'):
+            im=read_sheet(d['shinySheet']); samples=[[] for _ in range(16)]
+            for i,x in zip(idx.getdata(),im.getdata()):
+                if bool(i)!=bool(x[3]>=128): raise ValueError('Shiny silhouette must match normal sheet')
+                if i: samples[i].append(x[:3])
+            pal=[tuple(map(int,l.split())) for l in shiny_path.read_text().splitlines()[3:19]] if not d.get('sheet') else pal
+            if len(pal)!=16: raise ValueError('Unsupported palette')
+            for i,colors in enumerate(samples):
+                if colors: pal[i]=tuple(round(sum(x[j] for x in colors)/len(colors)) for j in range(3))
+            changes[shiny_path]=palbytes(pal)
+        result['sheetSize']=list(old.size)
+    if d.get('cry'):
+        m=re.search(r'\.cryId\s*=\s*CRY_([A-Z0-9_]+)\s*,',block)
+        if not m: raise ValueError('Unsupported cry ID')
+        asm=(ROOT/'sound/direct_sound_data.inc').read_text(); matches=[v for k,v in re.findall(r'Cry_(\w+)::\s*(?:\.if[^\n]*\n\s*)?\.incbin\s+"(sound/direct_sound_samples/cries/[^"\n]+\.bin)"',asm) if k.replace('_','').lower()==m[1].replace('_','').lower()]
+        if len(set(matches))!=1: raise ValueError('Cannot resolve cry source')
+        path=(ROOT/matches[0]).with_suffix('.wav')
+        if not path.is_file(): raise ValueError('No existing WAV source')
+        raw=base64.b64decode(d['cry'],validate=True)
+        with wave.open(io.BytesIO(raw),'rb') as w:
+            if w.getnchannels()!=1 or w.getsampwidth() not in (1,2) or not 8000<=w.getframerate()<=22050 or not 0<w.getnframes()<=w.getframerate()*3: raise ValueError('Use mono PCM WAV, 8–22.05 kHz, 8/16-bit, max 3 seconds')
+            if len(w.readframes(w.getnframes()))!=w.getnframes()*w.getsampwidth(): raise ValueError('Truncated WAV')
+        changes[path]=raw
+    if not changes: raise ValueError('Select at least one asset')
+    if commit: write_changes(changes)
+    result['message']='Assets saved; build to test.' if commit else 'Asset validation passed.'
+    return result
+
+
+def world_starters(d=None):
+    path=ROOT/'src/starter_choose.c'; source=path.read_text(); rows=[]; patterns=[]
+    for slot in ('GRASS','FIRE','WATER'):
+        pattern=re.compile(r'(^[ \t]*#define[ \t]+'+slot+r'_STARTER[ \t]+\(IS_FRLG\s*\?\s*)(SPECIES_[A-Z0-9_]+)(\s*:\s*)(SPECIES_[A-Z0-9_]+)(\s*\))',re.M)
+        matches=list(pattern.finditer(source))
+        if len(matches)!=1: raise ValueError('Unsupported starter definition: '+slot)
+        m=matches[0]; rows.append({'slot':slot,'kanto':m[2],'hoenn':m[4]}); patterns.append(pattern)
+    if d is None:return rows
+    if state['status']=='building':raise ValueError('Wait for build to finish')
+    values=d.get('starters'); valid=scan()
+    if not isinstance(values,list) or len(values)!=3 or any(not isinstance(x,str) or x not in valid for x in values):raise ValueError('Choose three editable species')
+    if d.get('original')!=[r['hoenn'] for r in rows]:raise ValueError('Starter source changed; reload before saving')
+    for pattern,value in zip(patterns,values):source=pattern.sub(lambda m:m[1]+m[2]+m[3]+value+m[5],source,count=1)
+    write_changes({path:source.encode()});return {'message':'Hoenn starters saved. Kanto starters unchanged.'}
+
+MAP_FIELDS={'music':'MUS_', 'weather':'WEATHER_', 'map_type':'MAP_TYPE_', 'battle_scene':'MAP_BATTLE_SCENE_', 'allow_running':None,'allow_cycling':None,'allow_escaping':None,'show_map_name':None,'requires_flash':None}
+
+def map_sources():
+    return [(p,json.loads(p.read_text())) for p in sorted((ROOT/'data/maps').glob('*/map.json'))]
+
+def section_source():
+    p=ROOT/'src/data/region_map/region_map_sections.json'
+    return p,json.loads(p.read_text())
+
+def world_maps():
+    _,sections=section_source(); names={x['id']:x.get('name','') for x in sections['map_sections']}
+    return [dict({k:m.get(k) for k in ('id','name','region','region_map_section','layout','connections',*MAP_FIELDS)},display_name=names.get(m.get('region_map_section'))) for _,m in map_sources()]
+
+def map_settings(d=None):
+    sources=map_sources()
+    options={k:sorted({m[k] for _,m in sources if isinstance(m.get(k),str) and m[k].startswith(prefix)}) for k,prefix in MAP_FIELDS.items() if prefix}
+    if d is None:return options
+    if state['status']=='building':raise ValueError('Wait for build to finish')
+    matches=[(p,m) for p,m in sources if m.get('id')==d.get('id')]
+    if len(matches)!=1:raise ValueError('Unknown or ambiguous map')
+    p,m=matches[0]; sp,sections=section_source(); rows=[x for x in sections['map_sections'] if x['id']==m.get('region_map_section')]
+    row=rows[0] if len(rows)==1 else None
+    original={k:m.get(k) for k in MAP_FIELDS}; original['display_name']=row.get('name') if row else None
+    if d.get('original')!=original:raise ValueError('Source changed; reload location')
+    changes={}; values=d.get('values',{})
+    for k,v in values.items():
+        if k not in MAP_FIELDS or k not in m:raise ValueError('Unsupported map property')
+        if MAP_FIELDS[k] and v not in options[k]:raise ValueError('Unknown option: '+k)
+        if not MAP_FIELDS[k] and type(v) is not bool:raise ValueError('Expected boolean')
+        m[k]=v
+    if any(original[k]!=m.get(k) for k in MAP_FIELDS):changes[p]=(json.dumps(m,indent=2,ensure_ascii=False)+'\n').encode()
+    name=d.get('display_name',original['display_name'])
+    if name!=original['display_name']:
+        if not row or not isinstance(name,str) or not re.fullmatch(r"[A-Za-z0-9 .'-]{1,18}",name):raise ValueError('Use 1–18 ordinary letters, numbers or spaces for location name')
+        row['name']=name; changes[sp]=(json.dumps(sections,indent=2,ensure_ascii=False)+'\n').encode()
+    if changes:write_changes(changes)
+    return {'message':'Location settings saved. Internal identifiers preserved.'}
+
+def encounters(d=None, commit=False):
+    path=ROOT/'src/data/wild_encounters.json'
+    raw=path.read_text(); doc=json.loads(raw)
+    groups=doc['wild_encounter_groups']; rows=[]
+    for gi,g in enumerate(groups):
+        if not g.get('for_maps'): continue
+        fields={f['type']:f for f in g['fields']}
+        for ei,e in enumerate(g['encounters']):
+            for kind,f in fields.items():
+                t=e.get(kind)
+                if isinstance(t,dict) and isinstance(t.get('mons'),list) and len(t['mons'])==len(f['encounter_rates']):
+                    rows.append(dict(key=f'{gi}:{ei}:{kind}',map=e.get('map'),label=e.get('base_label'),kind=kind,weights=f['encounter_rates'],groups=f.get('groups',{}),table=t))
+    if not commit:return rows
+    if state['status']=='building':raise ValueError('Wait for build to finish')
+    row=next((r for r in rows if r['key']==d.get('key')),None)
+    if row is None or row['table']!=d.get('original'):raise ValueError('Encounter source changed; reload')
+    rate=d.get('rate'); mons=d.get('mons'); old=row['table']['mons']; valid=scan()
+    if type(rate)!=int or not 0<=rate<=255 or not isinstance(mons,list) or len(mons)!=len(old):raise ValueError('Invalid rate or slot count')
+    for m,o in zip(mons,old):
+        if m.get('species') not in valid and m.get('species')!=o.get('species'):raise ValueError('Invalid species')
+        a,b=m.get('min_level'),m.get('max_level')
+        if type(a)!=int or type(b)!=int or not 1<=a<=b<=100:raise ValueError('Levels must be 1–100, minimum <= maximum')
+        o.update(species=m['species'],min_level=a,max_level=b)
+    row['table']['encounter_rate']=rate
+    write_changes({path:(json.dumps(doc,indent=2)+'\n').encode()})
+    return {'message':'Encounter table saved. Build ROM to apply.'}
+
+
+def trainer_studio(d=None, commit=False):
+    path=ROOT/'src/data/trainers.party'; source=path.read_text()
+    pattern=re.compile(r'^=== (TRAINER_[A-Z0-9_]+) ===[ \t]*\n',re.M)
+    matches=list(pattern.finditer(source)); rows=[]
+    for i,m in enumerate(matches):
+        end=matches[i+1].start() if i+1<len(matches) else len(source)
+        raw=source[m.end():end]; name=re.search(r'^Name:[ \t]*(.*)$',raw,re.M)
+        rows.append(dict(id=m[1],name=name[1] if name else '',raw=raw,start=m.end(),end=end))
+    if d is None:return [{k:r[k] for k in ('id','name')} for r in rows]
+    r=next((r for r in rows if r['id']==d.get('id')),None)
+    if not r:raise ValueError('Unknown trainer')
+    if not commit:return r
+    if state['status']=='building':raise ValueError('Wait for build to finish')
+    if d.get('original')!=r['raw']:raise ValueError('Trainer changed; reload')
+    raw=d.get('raw')
+    if not isinstance(raw,str) or len(raw)>20000 or re.search(r'^\s*===',raw,re.M):raise ValueError('Invalid trainer block')
+    if any(x in r['raw'] or x in raw for x in ('/*','*/','#if','#else','#endif','#define')):raise ValueError('Conditional or commented block is read-only for safety')
+    blocks=re.split(r'\n[ \t]*\n+',raw.strip())
+    if not re.search(r'^Name:',blocks[0],re.M) or not re.search(r'^Pic:\s*\S',blocks[0],re.M):raise ValueError('Name and Pic required')
+    if not 1<=len(blocks)-1<=6:raise ValueError('Choose 1–6 creatures')
+    for b in blocks[1:]:
+        lines=b.splitlines()
+        if not lines[0].strip() or ':' in lines[0]:raise ValueError('Species line required')
+        for line in lines[1:]:
+            if line.startswith('Level:') and not re.fullmatch(r'Level:\s*(?:[1-9]|[1-9][0-9]|100)\s*',line):raise ValueError('Level must be 1–100')
+        if sum(x.startswith('- ') for x in lines)>4:raise ValueError('Maximum four moves')
+    write_changes({path:(source[:r['start']]+raw.strip()+'\n\n'+source[r['end']:]).encode()})
+    return {'message':'Trainer saved. Build ROM to apply.','raw':raw.strip()+'\n\n'}
+
+
+def economy(kind,d=None,commit=False):
+    rows=[]
+    if kind=='items':
+        path=ROOT/'src/data/items.h'; source=path.read_text()
+        for m in re.finditer(r'^\s*\[(ITEM_[A-Z0-9_]+)\]\s*=\s*\{([^{}]*)\}',source,re.M):
+            b=m[2]; name=re.search(r'\.name\s*=\s*ITEM_NAME\("([^"\\]*)"\)',b); price=re.search(r'\.price\s*=\s*(\d+)\s*,',b); pocket=re.search(r'\.pocket\s*=\s*(POCKET_\w+)\s*,',b)
+            if name: rows.append(dict(id=m[1],name=name[1],price=int(price[1]) if price else None,pocket=pocket[1] if pocket else None,description=read_desc(b),raw=b,path=path,start=m.start(2),end=m.end(2),editable=bool(price and pocket and read_desc(b) is not None and '#' not in b)))
+    else:
+        for path in sorted((ROOT/'data/maps').glob('*/scripts.inc')):
+            source=path.read_text()
+            for m in re.finditer(r'^([A-Za-z_][\w]*):{1,2}[ \t]*\n((?:[ \t]+\.2byte[ \t]+ITEM_[A-Z0-9_]+[ \t]*\n)+)[ \t]+pokemartlistend\b',source,re.M):
+                if not re.search(r'^\s*pokemart\s+'+re.escape(m[1])+r'\s*$',source,re.M):continue
+                rows.append(dict(id=path.parent.name+'/'+m[1],name=path.parent.name+' · '+m[1],items=re.findall(r'ITEM_[A-Z0-9_]+',m[2]),raw=m[2],path=path,start=m.start(2),end=m.end(2),editable=True))
+    def public(r):return {k:v for k,v in r.items() if k not in ('path','start','end')}
+    if d is None:return [public(r) for r in rows]
+    matches=[r for r in rows if r['id']==d.get('id')]
+    if len(matches)!=1:raise ValueError('Missing or ambiguous entry')
+    r=matches[0]; path=r['path']; source=path.read_text()
+    if not commit:return public(r)
+    if state['status']=='building':raise ValueError('Wait for build')
+    if not r['editable'] or d.get('original')!=r['raw']:raise ValueError('Read-only or changed entry; reload')
+    if kind=='items':
+        name=d.get('name',''); price=d.get('price'); pocket=d.get('pocket'); b=r['raw']
+        if name!=r['name'] and not re.fullmatch(r"[A-Za-z0-9 .!'?+&-]{1,12}",name):raise ValueError('Use 1–12 standard name characters')
+        if type(price)!=int or not 0<=price<=65535:raise ValueError('Price must be 0–65535')
+        if pocket not in {x['pocket'] for x in rows}:raise ValueError('Unknown pocket')
+        b=re.sub(r'(\.name\s*=\s*ITEM_NAME\(")[^"\\]*("\))',lambda m:m[1]+name+m[2],b)
+        b=re.sub(r'(\.price\s*=\s*)\d+',lambda m:m[1]+str(price),b)
+        b=re.sub(r'(\.pocket\s*=\s*)POCKET_\w+',lambda m:m[1]+pocket,b)
+        if d.get('description')!=r['description']:b=replace_desc(b,d.get('description'))
+    else:
+        ids=d.get('items'); valid=set(constants(ROOT/'include/constants/items.h','ITEM_'))
+        if not isinstance(ids,list) or not 1<=len(ids)<=50 or len(set(ids))!=len(ids) or any(x not in valid or x=='ITEM_NONE' for x in ids):raise ValueError('Choose 1–50 distinct valid items')
+        b=''.join('\t.2byte '+x+'\n' for x in ids)
+    write_changes({path:(source[:r['start']]+b+source[r['end']:]).encode()})
+    return {'message':'Saved. Build ROM to apply.','raw':b}
+
+
+def adventure(d, action='load'):
+    matches=[(p,m) for p,m in map_sources() if m.get('id')==d.get('id')]
+    if len(matches)!=1: raise ValueError('Unknown or ambiguous location')
+    p,m=matches[0]; f=p.with_name('scripts.inc')
+    if not f.is_file() or f.is_symlink(): raise ValueError('No editable local script')
+    original=f.read_text(); rel=f.relative_to(ROOT).as_posix()
+    included=rel in (ROOT/'data/event_scripts.s').read_text()
+    backups=Path.home()/'.monster-studio-backups'
+    versions=sorted((q for q in backups.glob('*/'+rel) if q.is_file() and not q.is_symlink()),key=lambda q:q.relative_to(backups).parts[0],reverse=True)
+    if action=='backup':
+        matches=[q for q in versions if q.relative_to(backups).parts[0]==d.get('version')]
+        if len(matches)!=1:raise ValueError('Backup not found')
+        return {'script':matches[0].read_text()}
+    if action=='load':
+        layouts=json.loads((ROOT/'data/layouts/layouts.json').read_text())['layouts']
+        layout=[x for x in layouts if x.get('id')==m.get('layout')]
+        refs={}
+        for name in ['charmap.txt','asm/macros/event.inc','asm/macros/movement.inc','include/constants/flags.h','include/constants/vars.h','include/constants/weather.h','include/constants/field_weather.h','include/constants/songs.h','data/scripts/movement.inc']:
+            q=ROOT/name
+            if q.is_file(): refs[name]=q.read_text()
+        return dict(id=m['id'],path=rel,script=original,map=m,layouts=layout,references=refs,editable=included,backups=[q.relative_to(backups).parts[0] for q in versions])
+    text=d.get('script'); errors=[]; warnings=[]
+    if not isinstance(text,str) or not text.strip() or len(text)>500000: raise ValueError('Invalid or empty script')
+    if d.get('original')!=original: errors.append('Source changed on disk; reload before saving.')
+    if not included: errors.append('Script not directly included in event_scripts.s.')
+    if '\x00' in text: errors.append('NUL character in script.')
+    for i,line in enumerate(text.splitlines(),1):
+        for ch in set(line):
+            if ord(ch)>127:
+                warnings.append(f'Line {i}: non-ASCII {ch!r} (U+{ord(ch):04X}); check engine charmap and encoding.')
+    labels=lambda t:set(re.findall(r'^([A-Za-z_][A-Za-z_0-9]*):{1,2}',t,re.M))
+    removed=labels(original)-labels(text)
+    if removed: warnings.append('Removed labels (may be referenced elsewhere): '+', '.join(sorted(removed)))
+    for key in ('object_events','coord_events','bg_events'):
+        for e in m.get(key,[]):
+            label=e.get('script')
+            if label in labels(original) and label not in labels(text): errors.append('Map event still references '+label)
+    if action=='save':
+        if state['status']=='building': raise ValueError('Wait for build to finish')
+        if errors: raise ValueError(' '.join(errors))
+        if warnings and not d.get('confirmWarnings'): raise ValueError('Confirm warnings before saving')
+        if text!=original: write_changes({f:text.encode()})
+    return dict(errors=errors,warnings=warnings,message='Saved with backup' if action=='save' else 'Basic checks complete; build required')
+
+HTML='''<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mazora Studio</title><style>
+*{box-sizing:border-box}body{background:#101821;color:#e9f1f5;font:17px system-ui;margin:auto;max-width:900px;padding:22px}h1{margin-bottom:0}small{color:#9eb2c4}section{background:#1c2935;padding:20px;border-radius:16px;margin:18px 0}input,select,button,a{font:inherit;padding:12px;border-radius:9px;border:1px solid #52677a;background:#111e29;color:white;min-height:46px}input,select{width:100%}label{display:block;margin:10px 0}button,a{background:#236d58;display:inline-block;text-decoration:none;margin:5px 0}button:disabled{opacity:.4}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;font-size:12px}#msg{white-space:pre-wrap;color:#a5e9c8} @media(max-width:500px){.grid{grid-template-columns:1fr}}</style>
+<h1>Mazora Studio</h1><small>v0.6.5 · Emerald Expansion source editor</small><section><label>Search species<input id="search" placeholder="Redeye or Treecko"></label><select id="species" size="5"></select><p id="count"></p></section><section id="editor" hidden><h2 id="heading"></h2><label>Species name<input id="speciesName" maxlength="10"></label><div class="grid" id="stats"></div><p id="total"></p><div class="grid"><label>Primary type<select id="t0"></select></label><label>Secondary type<select id="t1"></select></label></div><div id="abilities"></div><button id="save">Save monster</button></section><section id="gfx" hidden><h2>Battle graphics</h2><p>Upload transparent PNGs. Front animation repeats the same frame; shiny uses the normal palette for now.</p><div class="grid"><label>Front<img id="frontview" style="display:block;width:128px;image-rendering:pixelated"><input id="frontfile" type="file" accept="image/png"></label><label>Back<img id="backview" style="display:block;width:128px;image-rendering:pixelated"><input id="backfile" type="file" accept="image/png"></label></div><button id="preview">Preview conversion</button> <button id="gsave" disabled>Save graphics</button><p id="gmsg"></p></section><section id="advanced" hidden><h2>Advanced & learnsets</h2><p>Search moves and evolution targets. Unsupported formats retain their original text editor.</p><div id="advancedFields"></div><button id="advancedSave">Save advanced</button><p id="advancedMsg"></p><h2>Party icon</h2><input type="file" id="iconFile" accept="image/png"><img id="iconView" style="width:96px;image-rendering:pixelated"><button id="iconPreview">Preview icon</button><button id="iconSave">Save icon</button></section><section><h2>Move & Ability Studio</h2><select id="kind"><option value="move">Moves</option><option value="ability">Abilities</option></select><input id="contentSearch" placeholder="Search moves or abilities"><select id="contentId" size="5"></select><div id="contentFields"></div><button id="contentSave">Save content</button><p id="contentMsg"></p></section><section><h2>Build & play</h2><button id="build">Build ROM</button> <a id="download" href="/rom" hidden>Download ROM</a><p id="status"></p><pre id="log"></pre></section><p id="msg"></p><script>
+const $=id=>document.getElementById(id), fields=['baseHP','baseAttack','baseDefense','baseSpAttack','baseSpDefense','baseSpeed'], labels=['HP','Attack','Defense','Sp. Attack','Sp. Defense','Speed'];let data,selected;
+function opt(v,t){let o=document.createElement('option');o.value=v;o.textContent=t;return o}function pretty(s){return s.replace(/^(SPECIES|TYPE|ABILITY)_/,'').replaceAll('_',' ')}
+async function api(url,body){let r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});let d=await r.json();if(!r.ok)throw Error(d.error);return d}
+function message(s){$('msg').textContent=s}function filter(){let q=$('search').value.toLowerCase();$('species').replaceChildren(...data.species.filter(x=>(x.id+' '+x.speciesName).toLowerCase().includes(q)).map(x=>opt(x.id,x.speciesName+' · '+pretty(x.id))));$('count').textContent=$('species').options.length+' editable entries';if(selected)$('species').value=selected}
+function fill(id,values,value,empty=false){let e=$(id);e.replaceChildren(...(empty?[opt('','None')]:[]),...values.map(x=>opt(x,pretty(x))));if(value&&!values.includes(value))e.append(opt(value,pretty(value)+' (original)'));e.value=value||''}
+function total(){$('total').textContent='Base stat total: '+fields.reduce((a,f)=>a+Number($(f).value),0)}
+function load(){selected=$('species').value;let x=data.species.find(x=>x.id===selected);if(!x)return;$('editor').hidden=false;$('heading').textContent=pretty(x.id);$('speciesName').value=x.speciesName;fields.forEach(f=>$(f).value=x[f]);let t=x.types.split(',').map(s=>s.trim()).filter(Boolean),a=x.abilities.split(',').map(s=>s.trim()).filter(Boolean);fill('t0',data.types,t[0]);fill('t1',data.types,t[1],true);for(let i=0;i<3;i++)fill('a'+i,data.abilities,a[i]||'ABILITY_NONE');total();loadGraphics();loadAdvanced()}
+fields.forEach((f,i)=>{let l=document.createElement('label');l.textContent=labels[i];let n=document.createElement('input');n.id=f;n.type='number';n.min=1;n.max=255;n.oninput=total;l.append(n);$('stats').append(l)});['Primary ability','Secondary ability','Hidden ability'].forEach((s,i)=>{let l=document.createElement('label');l.textContent=s;let n=document.createElement('select');n.id='a'+i;l.append(n);$('abilities').append(l)});
+async function refresh(){data=await api('/data');filter()}$('search').oninput=filter;$('species').onchange=load;$('save').onclick=async()=>{try{let d={id:selected,speciesName:$('speciesName').value,types:[$('t0').value,$('t1').value].filter(Boolean),abilities:[0,1,2].map(i=>$('a'+i).value)};fields.forEach(f=>d[f]=$(f).value);message((await api('/save',d)).message);await refresh();load()}catch(e){message(e.message)}};$('build').onclick=async()=>{try{await api('/build',{});await poll()}catch(e){message(e.message)}};let logLink=document.createElement('a');logLink.href='/build-log';logLink.download='mazora-build-log.txt';logLink.textContent='Download full build log';$('log').before(logLink);let errorBox=document.createElement('pre');errorBox.style.whiteSpace='pre-wrap';errorBox.style.color='#ffaaaa';$('log').before(errorBox);async function poll(){try{let s=await api('/status');$('status').textContent=s.status+(s.elapsed!=null?' · '+s.elapsed+' seconds':'');errorBox.textContent=s.errors||'';$('log').textContent=s.log;$('build').disabled=$('save').disabled=s.status==='building';$('download').hidden=!s.download}catch(e){message(e.message)}}refresh().catch(e=>message(e.message));poll();setInterval(poll,2000);
+
+let pending=null;
+function loadGraphics(){pending=null;$('gsave').disabled=true;$('gfx').hidden=false;$('frontfile').value=$('backfile').value='';$('gmsg').textContent='';for(let side of ['front','back'])$(side+'view').src='/sprite?id='+encodeURIComponent(selected)+'&side='+side+'&t='+Date.now()}
+function readFile(id){return new Promise((resolve,reject)=>{let f=$(id).files[0];if(!f||f.size>2000000)return reject(Error('Choose both PNGs, each under 2 MB'));let r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(f)})}
+for(let side of ['front','back'])$(side+'file').onchange=()=>{pending=null;$('gsave').disabled=true};
+$('preview').onclick=async()=>{try{let id=selected,d={id,front:await readFile('frontfile'),back:await readFile('backfile')};let r=await api('/graphics-preview',d);if(selected!==id)return;pending=d;$('frontview').src=r.front;$('backview').src=r.back;$('gsave').disabled=false;$('gmsg').textContent='Preview ready'}catch(e){$('gmsg').textContent=e.message}};
+$('gsave').onclick=async()=>{try{if(!pending||pending.id!==selected)return;if(!confirm('Replace both battle sprite variants and palettes?'))return;let r=await api('/graphics-save',pending);loadGraphics();$('gmsg').textContent=r.message}catch(e){$('gmsg').textContent=e.message}};
+
+let advancedId=null, iconPending=null;
+async function loadAdvanced(){let id=selected;advancedId=null;iconPending=null;$('iconView').removeAttribute('src');$('advanced').hidden=false;$('advancedFields').replaceChildren();try{let d=await api('/detail',{id});if(id!==selected)return;for(let [k,v] of Object.entries(d)){let l=document.createElement('label');l.textContent=k;let e=document.createElement(k.endsWith('Learnset')||k==='evolutions'||k==='description'?'textarea':'input');e.style.cssText='width:100%;background:#111e29;color:white;padding:8px';e.rows=6;e.dataset.field=k;e.value=v;l.append(e);$('advancedFields').append(l)}advancedId=id}catch(e){$('advancedMsg').textContent=e.message}}
+$('advancedSave').onclick=async()=>{try{if(advancedId!==selected)return;let values=Object.fromEntries([...$('advancedFields').querySelectorAll('[data-field]')].map(e=>[e.dataset.field,e.value]));$('advancedMsg').textContent=(await api('/detail-save',{id:selected,values})).message}catch(e){$('advancedMsg').textContent=e.message}};
+$('iconFile').onchange=()=>iconPending=null;
+$('iconPreview').onclick=async()=>{try{let d={id:selected,image:await readFile('iconFile')};let r=await api('/icon-preview',d);if(d.id!==selected)return;iconPending=d;$('iconView').src=r.image}catch(e){$('advancedMsg').textContent=e.message}};
+$('iconSave').onclick=async()=>{try{if(!iconPending||iconPending.id!==selected)return;$('advancedMsg').textContent=(await api('/icon-save',iconPending)).message}catch(e){$('advancedMsg').textContent=e.message}};
+
+let cat=null, contentLoaded=null, changed=new Set();
+const mark=(x)=>{changed.add(x);$('dirtyLabel').textContent='Unsaved: '+[...changed].join(', ')};
+const clear=(x)=>{changed.delete(x);$('dirtyLabel').textContent=changed.size?'Unsaved: '+[...changed].join(', '):'All changes saved'};
+let notice=document.createElement('p');notice.id='dirtyLabel';notice.textContent='All changes saved';$('build').before(notice);
+for(let [id,key] of [['editor','species'],['advancedFields','advanced'],['frontfile','graphics'],['backfile','graphics'],['iconFile','icon'],['contentFields','content']])$(id).addEventListener('input',()=>mark(key));
+window.addEventListener('beforeunload',e=>{if(changed.size){e.preventDefault();e.returnValue=''}});
+let oldBuild=$('build').onclick;$('build').onclick=async()=>{if(changed.size){message('Save pending changes first: '+[...changed].join(', '));return}await oldBuild()};
+$('species').onchange=()=>{if([...changed].some(x=>x!=='content'&&x!=='starters'&&x!=='encounters')){$('species').value=selected;message('Save pending species changes before switching.');return}load()};
+$('save').onclick=async()=>{try{let d={id:selected,speciesName:$('speciesName').value,types:[$('t0').value,$('t1').value].filter(Boolean),abilities:[0,1,2].map(i=>$('a'+i).value)};fields.forEach(f=>d[f]=$(f).value);message((await api('/save',d)).message);clear('species');await refresh()}catch(e){message(e.message)}};
+$('advancedSave').onclick=async()=>{try{if(advancedId!==selected)throw Error('Wait for advanced fields');let values=Object.fromEntries([...$('advancedFields').querySelectorAll('[data-field]')].map(e=>[e.dataset.field,e.value]));$('advancedMsg').textContent=(await api('/detail-save',{id:selected,values})).message;clear('advanced')}catch(e){$('advancedMsg').textContent=e.message}};
+$('gsave').onclick=async()=>{try{if(!pending||pending.id!==selected)throw Error('Preview graphics first');let r=await api('/graphics-save',pending);loadGraphics();clear('graphics');$('gmsg').textContent=r.message}catch(e){$('gmsg').textContent=e.message}};
+$('iconSave').onclick=async()=>{try{if(!iconPending||iconPending.id!==selected)throw Error('Preview icon first');$('advancedMsg').textContent=(await api('/icon-save',iconPending)).message;clear('icon')}catch(e){$('advancedMsg').textContent=e.message}};
+function contentFilter(){if(!cat)return;let q=$('contentSearch').value.toUpperCase().replaceAll(' ','_');$('contentId').replaceChildren(...cat[$('kind').value].filter(x=>x.includes(q)).map(x=>opt(x,x.replace(/^(MOVE|ABILITY)_/,'').replaceAll('_',' '))));}
+$('contentSearch').oninput=contentFilter;$('kind').onchange=()=>{if(changed.has('content')){$('kind').value=contentLoaded.kind;return}contentLoaded=null;$('contentFields').replaceChildren();contentFilter()};
+$('contentId').onchange=async()=>{try{if(changed.has('content')){$('contentId').value=contentLoaded.id;return}let d={kind:$('kind').value,id:$('contentId').value};let values=await api('/content',d);contentLoaded=d;$('contentFields').replaceChildren();for(let [k,v] of Object.entries(values)){let l=document.createElement('label');l.textContent=k;let e=document.createElement(k==='description'?'textarea':cat.options[k]?'select':'input');if(cat.options[k]){e.replaceChildren(...[...new Set([v,...cat.options[k]])].map(x=>opt(x,x)));}e.value=v;e.dataset.key=k;l.append(e);$('contentFields').append(l)}}catch(e){$('contentMsg').textContent=e.message}};
+$('contentSave').onclick=async()=>{try{if(!contentLoaded)return;let values=Object.fromEntries([...$('contentFields').querySelectorAll('[data-key]')].map(e=>[e.dataset.key,e.value]));$('contentMsg').textContent=(await api('/content-save',{...contentLoaded,values})).message;clear('content')}catch(e){$('contentMsg').textContent=e.message}};
+api('/catalog').then(x=>{cat=x;contentFilter()}).catch(e=>message(e.message));
+
+
+function picker(values,value,onchange){let wrap=document.createElement('div'),q=document.createElement('input'),sel=document.createElement('select');q.placeholder='Search…';let render=()=>{let term=q.value.toUpperCase().replaceAll(' ','_');sel.replaceChildren(...[...new Set([value,...values.filter(x=>x.includes(term))])].filter(Boolean).map(x=>opt(x,x.replace(/^(MOVE|SPECIES|ITEM|ABILITY|TYPE)_/,'').replaceAll('_',' '))));sel.value=value};q.oninput=e=>{e.stopPropagation();render()};sel.onchange=()=>{value=sel.value;onchange(value)};wrap.append(q,sel);render();return wrap}
+function visualField(e){let k=e.dataset.field,level=k==='levelUpLearnset',evo=k==='evolutions';if(!level&&!evo&&!k.endsWith('Learnset'))return;let raw=e.value.trim(), rows=[];if(evo){let rx=/\\{\\s*(EVO_LEVEL|EVO_ITEM)\\s*,\\s*(\\w+)\\s*,\\s*(SPECIES_\\w+)\\s*\\}/g;rows=[...raw.matchAll(rx)].map(m=>m.slice(1));if(raw.replace(rx,'').replace(/[\\s,]/g,''))return}else if(level){rows=raw.split('\\n').filter(Boolean).map(x=>{let m=x.match(/^LEVEL_UP_MOVE\\(\\s*(\\d+)\\s*,\\s*(MOVE_\\w+)\\s*\\)$/);return m?m.slice(1):null});if(rows.includes(null))return}else{rows=raw.split('\\n').filter(Boolean).map(x=>[x]);if(rows.some(r=>!/^MOVE_\\w+$/.test(r[0])))return}
+let panel=document.createElement('div');e.after(panel);e.hidden=true;let moves=cat.move.filter(x=>!['MOVE_NONE','MOVE_UNAVAILABLE'].includes(x));let sync=()=>{e.value=level?rows.slice().sort((a,b)=>Number(a[0])-Number(b[0])).map(r=>`LEVEL_UP_MOVE(${r[0]}, ${r[1]})`).join('\\n'):evo?rows.map(r=>`{${r.join(', ')}}`).join(', '):rows.map(r=>r[0]).join('\\n');mark('advanced')};let render=()=>{panel.replaceChildren();rows.forEach((r,i)=>{let line=document.createElement('div');line.style.cssText='border:1px solid #52677a;padding:8px;margin:6px 0;border-radius:8px';let number=(index)=>{let n=document.createElement('input');n.type='number';n.min=level?0:1;n.max=100;n.value=r[index];n.oninput=()=>{r[index]=n.value;sync()};line.append(n)};if(evo){let method=document.createElement('select');method.append(opt('EVO_LEVEL','Level'),opt('EVO_ITEM','Item'));method.value=r[0];method.onchange=()=>{r[0]=method.value;r[1]=r[0]==='EVO_LEVEL'?'16':(cat.items.includes('ITEM_FIRE_STONE')?'ITEM_FIRE_STONE':cat.items[0]);sync();render()};line.append(method);if(r[0]==='EVO_LEVEL')number(1);else line.append(picker(cat.items,r[1],v=>{r[1]=v;sync()}));line.append(picker(data.species.map(x=>x.id),r[2],v=>{r[2]=v;sync()}))}else{if(level)number(0);let j=level?1:0;line.append(picker(moves,r[j],v=>{r[j]=v;sync()}))}let del=document.createElement('button');del.textContent='Remove';del.onclick=()=>{rows.splice(i,1);sync();render()};line.append(del);panel.append(line)});let add=document.createElement('button');add.textContent='Add entry';add.onclick=()=>{rows.push(evo?['EVO_LEVEL','16',data.species[0].id]:level?['1','MOVE_POUND']:['MOVE_POUND']);sync();render()};panel.append(add)};render()}
+let originalAdvanced=loadAdvanced;loadAdvanced=async()=>{await originalAdvanced();if(advancedId!==selected)return;for(let e of $('advancedFields').querySelectorAll('[data-field]')){if(e.dataset.field.endsWith('Learnset')||e.dataset.field==='evolutions'){let label=e.parentElement,fold=document.createElement('details'),summary=document.createElement('summary');summary.textContent=({levelUpLearnset:'Level-up moves',teachableLearnset:'TM & tutor moves',eggMoveLearnset:'Egg moves',evolutions:'Evolutions'})[e.dataset.field];summary.style.cssText='cursor:pointer;padding:12px;font-weight:bold';label.before(fold);fold.append(summary,label)}if(cat)visualField(e)}};
+let all=document.createElement('button');all.textContent='Save All Changes';notice.after(all);all.onclick=async()=>{all.disabled=true;try{for(let [key,id] of [['species','save'],['advanced','advancedSave'],['content','contentSave'],['graphics','gsave'],['icon','iconSave'],['shiny','ss'],['extra assets','extraSave'],['starters','starterSave'],['encounters','encSave'],['trainers','trainerSave'],['items','itemsSave'],['shops','shopsSave'],['map settings','mapSave'],['adventure','advSave'],['map events','vmEventSave'],['map tiles','vmSaveTiles']]){if(!changed.has(key))continue;if(key==='graphics'&&!pending)await $('preview').onclick();if(key==='shiny'&&!shinyPending)await $('sp').onclick();if(key==='icon'&&!iconPending)await $('iconPreview').onclick();await $(id).onclick();if(changed.has(key))throw Error('Could not save '+key+'; check its section for details.')}message('All changes saved.')}catch(e){message(e.message)}finally{all.disabled=false}};
+
+
+const sections=[...document.querySelectorAll('section')], nav=document.createElement('nav');nav.style.cssText='position:sticky;top:0;background:#101821;z-index:10;display:flex;gap:6px;overflow:auto;padding:8px 0';document.querySelector('small').after(nav);let active='Creatures';
+const shinyPanel=document.createElement('section');shinyPanel.innerHTML='<h2>Shiny battle palette</h2><p>Optional recolors. Use exactly the same silhouette as the saved normal sprites. Save normal graphics first.</p><div class="grid"><label>Shiny front<input type="file" id="sf" accept="image/png"><img id="svf" style="width:128px;image-rendering:pixelated"></label><label>Shiny back<input type="file" id="sb" accept="image/png"><img id="svb" style="width:128px;image-rendering:pixelated"></label></div><button id="sp">Preview shiny</button> <button id="ss">Save shiny</button><p id="sm"></p><h2>Overworld & cry</h2><p>Upload complete normal or shiny overworld sheets matching the original layout. Empty inputs preserve existing assets (a new normal sheet resets its shiny palette unless supplied). Cry changes may affect species sharing that cry ID.</p>';sections[2].after(shinyPanel);
+const anim=document.createElement('section');anim.innerHTML='<h2>Animation preview</h2><p>Preview a horizontal strip of equal-sized PNG frames.</p><input type="file" id="af" accept="image/png"><label>Frame width<input id="aw" type="number" value="32" min="1" max="256"></label><label>Frame duration (ms)<input id="ad" type="number" value="200" min="50"></label><canvas id="ac" width="32" height="32" style="width:128px;image-rendering:pixelated"></canvas><button id="ap">Pause / play</button>';shinyPanel.after(anim);
+let ai=new Image(),running=true,frame=0,last=0; $('af').onchange=()=>{let f=$('af').files[0];if(f){let u=URL.createObjectURL(f);ai.onload=()=>{URL.revokeObjectURL(u);frame=0};ai.src=u}};$('ap').onclick=()=>running=!running;function tick(t){let w=Number($('aw').value),delay=Math.max(50,Number($('ad').value)||200);if(ai.complete&&ai.naturalWidth&&w>0&&w<=ai.naturalWidth&&ai.naturalWidth%w===0&&t-last>=delay){last=t;let c=$('ac');c.width=w;c.height=ai.naturalHeight;c.getContext('2d').drawImage(ai,frame% (ai.naturalWidth/w)*w,0,w,c.height,0,0,w,c.height);if(running)frame++}requestAnimationFrame(tick)}requestAnimationFrame(tick);
+function tabs(){sections.forEach((e,i)=>e.style.display=(active==='Creatures'&&[0,1,3].includes(i)||active==='Graphics'&&[0,2,3].includes(i)||active==='Moves & Abilities'&&i===4||active==='Build'&&i===5)?'':'none');shinyPanel.style.display=anim.style.display=active==='Graphics'?'':'none';let w=$('worldPanel');if(w)w.style.display=active==='World'?'':'none';if(active==='World')openWorld();let a=$('advPanel');if(a)a.style.display=active==='Adventure'?'':'none';for(let b of nav.children)b.style.background=b.textContent===active?'#236d58':'#111e29'}for(let name of ['Creatures','Graphics','Moves & Abilities','World','Adventure','Build']){let b=document.createElement('button');b.textContent=name;b.onclick=()=>{active=name;tabs();window.scrollTo(0,0)};nav.append(b)}tabs();
+let shinyPending=null;for(let id of ['sf','sb'])$(id).onchange=()=>{shinyPending=null;mark('shiny')};let lg=loadGraphics;loadGraphics=()=>{lg();if(!changed.has('shiny')){for(let id of ['sf','sb'])$(id).value='';for(let id of ['svf','svb'])$(id).removeAttribute('src');shinyPending=null}};
+$('sp').onclick=async()=>{try{if(!selected)throw Error('Select species');if(changed.has('graphics'))throw Error('Save normal graphics first');let d={id:selected};for(let [id,k] of [['sf','front'],['sb','back']])if($(id).files.length)d[k]=await readFile(id);let r=await api('/shiny-preview',d);shinyPending=d;$('svf').src=r.front;$('svb').src=r.back;$('sm').textContent='Preview ready'}catch(e){$('sm').textContent=e.message}};$('ss').onclick=async()=>{try{if(!shinyPending||shinyPending.id!==selected)throw Error('Preview shiny first');$('sm').textContent=(await api('/shiny-save',shinyPending)).message;clear('shiny')}catch(e){$('sm').textContent=e.message}};
+
+const extra=document.createElement('div');extra.innerHTML='<div class="grid"><label>Normal overworld sheet<input id="owSheet" type="file" accept="image/png"></label><label>Shiny overworld sheet<input id="owShiny" type="file" accept="image/png"></label></div><label>Custom cry (mono PCM WAV)<input id="cryFile" type="file" accept=".wav,audio/wav"></label><audio id="cryAudio" controls></audio><button id="extraSave">Validate & save assets</button><button id="extraClear">Clear uploads</button><p id="extraMsg"></p>';shinyPanel.append(extra);
+let cryUrl=null;function clearExtra(){for(let id of ['owSheet','owShiny','cryFile'])$(id).value='';$('cryAudio').removeAttribute('src');if(cryUrl)URL.revokeObjectURL(cryUrl);cryUrl=null;clear('extra assets')}
+for(let id of ['owSheet','owShiny','cryFile'])$(id).onchange=()=>{mark('extra assets');if(id==='cryFile'){if(cryUrl)URL.revokeObjectURL(cryUrl);let f=$(id).files[0];if(f){cryUrl=URL.createObjectURL(f);$('cryAudio').src=cryUrl}}};$('extraClear').onclick=clearExtra;
+$('extraSave').onclick=async()=>{try{if(!selected)throw Error('Select species');let d={id:selected};for(let [id,k] of [['owSheet','sheet'],['owShiny','shinySheet'],['cryFile','cry']])if($(id).files.length)d[k]=await readFile(id);if(d.id!==selected)throw Error('Species changed');$('extraMsg').textContent=(await api('/extra-save',d)).message;clearExtra()}catch(e){$('extraMsg').textContent=e.message}};
+
+const world=document.createElement('section');world.id='worldPanel';world.style.display='none';world.innerHTML='<h2>World Studio</h2><h3>Hoenn starter selection</h3><p>Choose any editable species. Slot labels refer to the original positions, not required types. Kanto choices are preserved.</p><div id="starterFields"></div><button id="starterSave">Save starters</button><button id="starterReload">Reload starters</button><p id="worldMsg"></p><h3>Location browser</h3><input id="mapSearch" placeholder="Search towns, routes, interiors"><select id="mapRegion"><option value="">All regions</option></select><select id="mapList" size="8"></select><p id="mapCount"></p><pre id="mapInfo" style="white-space:pre-wrap"></pre>';sections[5].before(world);
+let starterRows=null, mapRows=null, worldLoading=false;
+async function openWorld(){if(worldLoading)return;worldLoading=true;try{if(!starterRows)await loadStarters();if(!encRows.length)await loadEnc();if(!mapRows){mapRows=await api('/world-maps');for(let r of [...new Set(mapRows.map(m=>m.region).filter(Boolean))].sort())$('mapRegion').append(opt(r,r.replace('REGION_','')));filterMaps()}}catch(e){$('worldMsg').textContent=e.message}finally{worldLoading=false}}
+async function loadStarters(){let rows=await api('/world-starters');let db=await api('/data');starterRows=rows;$('starterFields').replaceChildren();for(let [i,r] of rows.entries()){let l=document.createElement('label');l.textContent=r.slot+' slot';let q=document.createElement('input');q.placeholder='Search species';let sel=document.createElement('select');sel.id='starter'+i;function filterStarter(){let current=sel.value||r.hoenn;let matches=db.species.filter(x=>(x.speciesName+' '+x.id).toLowerCase().includes(q.value.toLowerCase())||x.id===current);sel.replaceChildren(...matches.map(x=>opt(x.id,x.speciesName+' · '+pretty(x.id))));if(!matches.some(x=>x.id===current))sel.append(opt(current,current));sel.value=current}filterStarter();q.oninput=filterStarter;sel.onchange=()=>mark('starters');l.append(q,sel);$('starterFields').append(l)}clear('starters')}
+$('starterSave').onclick=async()=>{try{let values=[0,1,2].map(i=>$('starter'+i).value);let r=await api('/world-starters-save',{starters:values,original:starterRows.map(x=>x.hoenn)});starterRows.forEach((x,i)=>x.hoenn=values[i]);clear('starters');$('worldMsg').textContent=r.message}catch(e){$('worldMsg').textContent=e.message}};
+$('starterReload').onclick=async()=>{if(changed.has('starters')&&!confirm('Discard unsaved starter changes?'))return;try{await loadStarters()}catch(e){$('worldMsg').textContent=e.message}};
+let mapCurrent=null,mapOptions=null,mapOriginal=null;
+const mapEditor=document.createElement('div');mapEditor.innerHTML='<h3>Location settings</h3><div id="mapFields"></div><button id="mapSave" disabled>Save location</button><button id="mapReload">Reload locations</button><p id="mapMsg"></p>';$('mapInfo').after(mapEditor);
+const mapLabels={music:'Background music',weather:'Default weather',map_type:'Location type',battle_scene:'Battle environment',allow_running:'Allow running',allow_cycling:'Allow cycling',allow_escaping:'Allow Escape Rope',show_map_name:'Show location popup',requires_flash:'Requires Flash'};
+function filterMaps(){let q=$('mapSearch').value.toLowerCase(),r=$('mapRegion').value;let rows=mapRows.filter(m=>(!r||m.region===r)&&((m.name||'')+' '+(m.id||'')+' '+(m.display_name||'')).toLowerCase().includes(q));if(mapCurrent&&changed.has('map settings')&&!rows.some(m=>m.id===mapCurrent.id))rows.unshift(mapCurrent);let old=mapCurrent?.id;$('mapList').replaceChildren(...rows.map(m=>opt(m.id,m.name+(m.display_name?' · '+m.display_name:''))));if(rows.some(m=>m.id===old))$('mapList').value=old;$('mapCount').textContent=rows.length+' locations';if(!changed.has('map settings'))showMap()}
+async function showMap(){let m=mapRows.find(m=>m.id===$('mapList').value);if(changed.has('map settings')&&!confirm('Discard unsaved location changes?')){$('mapList').value=mapCurrent.id;return}clear('map settings');mapCurrent=m;mapOriginal=null;$('mapFields').replaceChildren();$('mapSave').disabled=true;$('mapInfo').textContent=m?JSON.stringify(m,null,2):'Select a location';if(!m)return;try{if(!mapOptions)mapOptions=await api('/map-options');if(mapCurrent!==m)return;mapOriginal={display_name:m.display_name};for(let k of Object.keys(mapLabels))mapOriginal[k]=m[k];for(let k of ['display_name',...Object.keys(mapLabels)]){if(m[k]==null)continue;let l=document.createElement('label');l.textContent=k==='display_name'?'Regional display name (shared by '+mapRows.filter(x=>x.region_map_section===m.region_map_section).length+' maps)':mapLabels[k];let e=document.createElement(mapOptions[k]?'select':'input');e.id='mapEdit_'+k;if(mapOptions[k]){e.replaceChildren(...mapOptions[k].map(v=>opt(v,v)));e.value=m[k]}else if(typeof m[k]==='boolean'){e.type='checkbox';e.checked=m[k]}else{e.value=m[k];e.maxLength=18}e.oninput=()=>mark('map settings');e.onchange=e.oninput;l.append(e);$('mapFields').append(l)}$('mapSave').disabled=false}catch(e){$('mapMsg').textContent=e.message}}
+$('mapSearch').oninput=filterMaps;$('mapRegion').onchange=filterMaps;$('mapList').onchange=showMap;
+$('mapReload').onclick=async()=>{if(changed.has('map settings')&&!confirm('Discard unsaved location changes?'))return;try{mapRows=await api('/world-maps');mapOptions=null;clear('map settings');filterMaps()}catch(e){$('mapMsg').textContent=e.message}};
+$('mapSave').onclick=async()=>{try{if(!mapCurrent||!mapOriginal)throw Error('Select location');let values={};for(let k of Object.keys(mapLabels)){let e=$('mapEdit_'+k);if(e)values[k]=e.type==='checkbox'?e.checked:e.value}let name=$('mapEdit_display_name')?.value??mapOriginal.display_name;let r=await api('/map-save',{id:mapCurrent.id,original:mapOriginal,values,display_name:name});clear('map settings');mapRows=await api('/world-maps');filterMaps();$('mapMsg').textContent=r.message}catch(e){$('mapMsg').textContent=e.message}};
+
+const encounterPanel=document.createElement('div');encounterPanel.innerHTML='<h2>Wild Encounter Studio</h2><p>Choose an existing encounter table. Slot weights are fixed by the engine; repeat species to increase rarity weight. Fishing weights are separate for each rod.</p><input id="encSearch" placeholder="Search map or table"><select id="encList" size="6"></select><button id="encReload">Reload encounter data</button><div id="encFields"></div><button id="encSave" disabled>Save encounters</button><p id="encMsg"></p>';world.append(encounterPanel);
+let encRows=[],encCurrent=null,encDB=[],encBusy=false;
+async function loadEnc(){if(encBusy)return;encBusy=true;try{encRows=await api('/encounters');encDB=(await api('/data')).species;encCurrent=null;filterEnc();clear('encounters')}catch(e){$('encMsg').textContent=e.message}finally{encBusy=false}}
+function filterEnc(){let q=$('encSearch').value.toLowerCase().replace(/[^a-z0-9]/g,'');let rows=encRows.filter(r=>(r.map+' '+r.label+' '+r.kind).toLowerCase().replace(/[^a-z0-9]/g,'').includes(q)||r.key===encCurrent?.key);$('encList').replaceChildren(...rows.map(r=>opt(r.key,r.map+' · '+r.kind+' · '+r.label)));$('encList').value=encCurrent?.key||''}
+function renderEnc(r){encCurrent=r;$('encFields').replaceChildren();$('encSave').disabled=!r;if(!r)return;let rate=document.createElement('label');rate.textContent='Encounter rate (engine value, not percentage)';let n=document.createElement('input');n.type='number';n.min=0;n.max=255;n.value=r.table.encounter_rate;n.id='encRate';rate.append(n);$('encFields').append(rate);for(let [i,m] of r.table.mons.entries()){let box=document.createElement('div');box.style.borderTop='1px solid #52677a';let label=document.createElement('p');let rod=Object.keys(r.groups).find(k=>r.groups[k].includes(i));label.textContent='Slot '+(i+1)+' · '+r.weights[i]+'%'+(rod?' · '+rod:'');let q=document.createElement('input');q.placeholder='Search species';let sel=document.createElement('select');sel.id='encSpecies'+i;function filter(){let current=sel.value||m.species;let matches=encDB.filter(x=>(x.speciesName+' '+x.id).toLowerCase().includes(q.value.toLowerCase())||x.id===current);sel.replaceChildren(...matches.map(x=>opt(x.id,x.speciesName+' · '+pretty(x.id))));if(!matches.some(x=>x.id===current))sel.append(opt(current,current));sel.value=current}filter();q.oninput=filter;sel.onchange=()=>mark('encounters');box.append(label,q,sel);let grid=document.createElement('div');grid.className='grid';for(let [key,title] of [['min_level','Minimum level'],['max_level','Maximum level']]){let l=document.createElement('label');l.textContent=title;let a=document.createElement('input');a.type='number';a.min=1;a.max=100;a.value=m[key];a.id='enc'+key+i;a.oninput=()=>mark('encounters');l.append(a);grid.append(l)}box.append(grid);$('encFields').append(box)}n.oninput=()=>mark('encounters')}
+$('encSearch').oninput=filterEnc;$('encList').onchange=()=>{if(changed.has('encounters')&&!confirm('Discard unsaved encounter changes?')){$('encList').value=encCurrent.key;return}clear('encounters');renderEnc(encRows.find(r=>r.key===$('encList').value))};$('encReload').onclick=async()=>{if(changed.has('encounters')&&!confirm('Discard unsaved encounter changes?'))return;renderEnc(null);await loadEnc()};
+$('encSave').onclick=async()=>{try{let r=encCurrent;if(!r)return;let rate=Number($('encRate').value);let mons=r.table.mons.map((m,i)=>({species:$('encSpecies'+i).value,min_level:Number($('encmin_level'+i).value),max_level:Number($('encmax_level'+i).value)}));let result=await api('/encounters-save',{key:r.key,original:r.table,rate,mons});r.table.encounter_rate=rate;r.table.mons=r.table.mons.map((m,i)=>({...m,...mons[i]}));clear('encounters');$('encMsg').textContent=result.message}catch(e){$('encMsg').textContent=e.message}};
+
+const trainerPanel=document.createElement('div');trainerPanel.innerHTML='<h2>Trainer Studio</h2><button id="trainerLoad">Load trainers</button><input id="trainerSearch" placeholder="Search trainer name or ID"><select id="trainerList" size="6"></select><div id="trainerFields"></div><button id="trainerSave" disabled>Save trainer</button><p id="trainerMsg"></p>';world.append(trainerPanel);
+let trRows=[],trCurrent=null,trDB=[];
+function trFilter(){let q=$('trainerSearch').value.toLowerCase();$('trainerList').replaceChildren(...trRows.filter(r=>(r.id+' '+r.name).toLowerCase().includes(q)||r.id===trCurrent?.id).map(r=>opt(r.id,r.name+' · '+r.id)));$('trainerList').value=trCurrent?.id||''}
+$('trainerSearch').oninput=trFilter;
+$('trainerLoad').onclick=async()=>{if(changed.has('trainers')&&!confirm('Discard unsaved trainer changes?'))return;try{trRows=await api('/trainers');trDB=(await api('/data')).species;trCurrent=null;trFilter();$('trainerFields').replaceChildren();$('trainerSave').disabled=true;clear('trainers')}catch(e){$('trainerMsg').textContent=e.message}};
+function trRender(){let root=$('trainerFields');root.replaceChildren();let r=trCurrent;if(!r)return;let unsafe=/\\/\\*|\\*\\/|#(?:if|else|endif|define)/.test(r.raw);let blocks=r.raw.trim().split(/\\n[ \\t]*\\n+/);let header=document.createElement('textarea');header.id='trHeader';header.value=blocks.shift();header.style.cssText='width:100%;min-height:190px;font:inherit';header.oninput=()=>mark('trainers');root.append('Trainer identity, class, portrait, AI and battle settings',header);let team=document.createElement('div');root.append(team);function add(raw){let box=document.createElement('section');let lines=raw.split('\\n');let first=lines.shift()||'';let title=document.createElement('input');title.value=first;title.placeholder='Species / nickname / held item';title.className='trSpecies';let q=document.createElement('input');q.placeholder='Search replacement species (custom names supported)';let sel=document.createElement('select');function filter(){let term=q.value.toLowerCase();sel.replaceChildren(opt('','Choose replacement species'),...trDB.filter(x=>(x.id+' '+x.speciesName).toLowerCase().includes(term)).map(x=>opt(x.id,x.speciesName+' · '+pretty(x.id))))}filter();q.oninput=filter;sel.onchange=()=>{if(sel.value){title.value=sel.value;mark('trainers')}};let rest=document.createElement('textarea');rest.className='trRest';rest.value=lines.join('\\n');rest.style.cssText='width:100%;min-height:125px;font:inherit';rest.placeholder='Level: 5, Ability, IVs, moves (one per line)';let del=document.createElement('button');del.textContent='Remove creature';del.onclick=()=>{box.remove();mark('trainers')};title.oninput=rest.oninput=()=>mark('trainers');box.append(q,sel,title,rest,del);team.append(box)}blocks.forEach(add);let plus=document.createElement('button');plus.textContent='Add creature';plus.onclick=()=>{if(team.children.length>=6)return;add('SPECIES_TREECKO\\nLevel: 5');mark('trainers')};root.append(plus);$('trainerSave').disabled=unsafe;if(unsafe){root.querySelectorAll('input,textarea,button,select').forEach(e=>e.disabled=true);$('trainerMsg').textContent='Conditional/commented trainer block: read-only.'}}
+$('trainerList').onchange=async()=>{let id=$('trainerList').value;if(changed.has('trainers')&&!confirm('Discard unsaved trainer changes?')){$('trainerList').value=trCurrent.id;return}try{trCurrent=await api('/trainer',{id});clear('trainers');$('trainerMsg').textContent='';trRender()}catch(e){$('trainerMsg').textContent=e.message}};
+$('trainerSave').onclick=async()=>{try{let raw=[$('trHeader').value.trim(),...Array.from($('trainerFields').querySelectorAll('section')).map(b=>b.querySelector('.trSpecies').value.trim()+'\\n'+b.querySelector('.trRest').value.trim())].join('\\n\\n');let result=await api('/trainer-save',{id:trCurrent.id,original:trCurrent.raw,raw});trCurrent.raw=result.raw;clear('trainers');$('trainerMsg').textContent=result.message}catch(e){$('trainerMsg').textContent=e.message}};
+
+for(let kind of ['items','shops']){
+ let panel=document.createElement('section');world.append(panel);let title=document.createElement('h2');title.textContent=kind==='items'?'Item Studio':'Shop Studio';let load=document.createElement('button');load.textContent='Load '+kind;let search=document.createElement('input');search.placeholder='Search '+kind;let list=document.createElement('select');list.size=6;let fields=document.createElement('div');let save=document.createElement('button');save.id=kind+'Save';save.textContent='Save '+kind;save.disabled=true;let msg=document.createElement('p');panel.append(title,load,search,list,fields,save,msg);let rows=[],current=null,db=[],collect;
+ function filter(){let q=search.value.toLowerCase();list.replaceChildren(...rows.filter(r=>(r.name+' '+r.id).toLowerCase().includes(q)||r.id===current?.id).map(r=>opt(r.id,r.name+' · '+r.id)));list.value=current?.id||''}
+ search.oninput=filter;load.onclick=async()=>{if(changed.has(kind)&&!confirm('Discard unsaved changes?'))return;try{rows=await api('/economy-'+kind);db=kind==='items'?rows:await api('/economy-items');current=null;fields.replaceChildren();save.disabled=true;clear(kind);filter();msg.textContent=rows.length+' entries'}catch(e){msg.textContent=e.message}};
+ list.onchange=()=>{if(changed.has(kind)&&!confirm('Discard unsaved changes?')){list.value=current.id;return}current=rows.find(r=>r.id===list.value);clear(kind);fields.replaceChildren();if(!current)return;save.disabled=!current.editable;msg.textContent=current.editable?'':'Complex item definition: read-only';let r=current;
+ function field(label,value,type='input'){let l=document.createElement('label');l.textContent=label;let e=document.createElement(type);e.value=value??'';e.oninput=()=>mark(kind);e.disabled=!r.editable;l.append(e);fields.append(l);return e}
+ if(kind==='items'){let n=field('Name',r.name),p=field('Purchase price',r.price),desc=field('Description',r.description,'textarea'),pocket=field('Pocket',r.pocket,'select');pocket.replaceChildren(...[...new Set(rows.map(x=>x.pocket).filter(Boolean))].map(x=>opt(x,x)));pocket.value=r.pocket;p.type='number';collect=()=>({name:n.value,price:Number(p.value),description:desc.value,pocket:pocket.value})}
+ else{let ids=r.items.slice(),inventory=document.createElement('div');fields.append(inventory);function render(){inventory.replaceChildren();ids.forEach((id,i)=>{let row=document.createElement('div');let b=document.createElement('button');b.textContent='Remove';b.onclick=()=>{ids.splice(i,1);render();mark(kind)};row.append((db.find(x=>x.id===id)?.name||id)+' ',b);inventory.append(row)})}render();let q=document.createElement('input');q.placeholder='Search item to add';let sel=document.createElement('select');function options(){sel.replaceChildren(opt('','Choose item'),...db.filter(x=>(x.name+' '+x.id).toLowerCase().includes(q.value.toLowerCase())).map(x=>opt(x.id,x.name+' · '+x.id)))}q.oninput=options;options();let add=document.createElement('button');add.textContent='Add item';add.onclick=()=>{if(sel.value&&!ids.includes(sel.value)){ids.push(sel.value);render();mark(kind)}};fields.append(q,sel,add);collect=()=>({items:ids.slice()})}};
+ save.onclick=async()=>{try{let values=collect();let result=await api('/economy-'+kind+'-save',{id:current.id,original:current.raw,...values});Object.assign(current,values,{raw:result.raw});clear(kind);msg.textContent=result.message;filter()}catch(e){msg.textContent=e.message}};
+}
+
+const adv=document.createElement('section');adv.id='advPanel';adv.style.display='none';adv.innerHTML='<h2>Adventure Studio</h2><p>Choose a location, export current source context, and edit its existing script. Basic checks are not compilation.</p><button id="advLoad">Load locations</button><input id="advSearch" placeholder="Search locations"><select id="advList" size="6"></select><p id="advPath"></p><details><summary>Map and NPC information</summary><pre id="advInfo"></pre></details><label>Location script<textarea id="advText" spellcheck="false" autocapitalize="off" style="width:100%;min-height:420px;font:14px monospace"></textarea></label><input id="advFile" type="file" accept=".txt,.inc,text/plain" hidden><button id="advImport">Update script from file</button> <button id="advClear">Clear editor</button> <button id="advUndo">Reset draft</button> <select id="advBackups"></select> <button id="advRestore">Load backup into draft</button> <button id="advValidate">Validate draft</button> <button id="advSave">Save script</button> <button id="advExport">Download AI context</button> <button id="advCopy">Copy AI context</button><p id="advMsg" style="white-space:pre-wrap"></p>';document.querySelector('#worldPanel').after(adv);
+let advRows=[],advCurrent=null,advBusy=false;
+function advFilter(){let q=$('advSearch').value.toLowerCase();$('advList').replaceChildren(...advRows.filter(m=>m.id===advCurrent?.id||[m.id,m.name,m.display_name].join(' ').toLowerCase().includes(q)).map(m=>opt(m.id,m.name+' · '+(m.display_name||m.id))));$('advList').value=advCurrent?.id||''}
+function advEnable(){for(let id of ['advText','advSave','advValidate','advExport','advCopy','advImport','advClear','advUndo','advBackups','advRestore'])$(id).disabled=!advCurrent||advBusy||(id==='advSave'&&!advCurrent.editable);$('advList').disabled=$('advLoad').disabled=advBusy}
+advEnable();$('advSearch').oninput=advFilter;
+$('advLoad').onclick=async()=>{try{advRows=await api('/world-maps');advFilter()}catch(e){$('advMsg').textContent=e.message}};
+$('advList').onchange=async()=>{let id=$('advList').value;if(!id)return;if(changed.has('adventure')&&!confirm('Discard unsaved script changes?')){advFilter();return}advBusy=true;advEnable();try{let r=await api('/adventure',{id});advCurrent=r;$('advText').value=r.script;advBackupOptions();$('advPath').textContent=r.path;$('advInfo').textContent=JSON.stringify({map:r.map,layouts:r.layouts},null,2);clear('adventure');$('advMsg').textContent=r.editable?'Loaded':'Not directly included; read-only'}catch(e){$('advMsg').textContent=e.message}finally{advBusy=false;advEnable();advFilter()}};
+function advBackupOptions(){$('advBackups').replaceChildren(opt('','Choose backup'),...(advCurrent.backups||[]).map(v=>opt(v,new Date(Number(v)/1e6).toLocaleString())))}
+function advDraft(t){$('advText').value=t;mark('adventure');$('advMsg').textContent='Draft changed. Validate and save to apply.'}
+$('advImport').onclick=()=>{$('advFile').value='';$('advFile').click()};
+$('advFile').onchange=async()=>{let f=$('advFile').files[0],current=advCurrent;if(!f||!current)return;try{if(f.size>2000000)throw Error('File too large');let t=await f.text();if(current!==advCurrent||advBusy)return;if(!t.trim()||t.length>500000||t.includes('\\0'))throw Error('Invalid script file');if(t.startsWith('MAZORA ADVENTURE CONTEXT'))throw Error('Choose a replacement script, not an AI context export');if($('advText').value.trim()&&!confirm('Replace current draft with '+f.name+'?'))return;advDraft(t.replace(/^\\uFEFF/,''))}catch(e){$('advMsg').textContent=e.message}};
+$('advClear').onclick=()=>{if(confirm('Clear draft? Saved source stays intact.'))advDraft('')};
+$('advUndo').onclick=()=>{if(confirm('Discard draft and reload saved text?')){$('advText').value=advCurrent.script;clear('adventure');$('advMsg').textContent='Draft reset'}};
+$('advRestore').onclick=async()=>{let v=$('advBackups').value;if(!v)return;if(!confirm('Replace draft with backup?'))return;let current=advCurrent;try{let r=await api('/adventure-backup',{id:current.id,version:v});if(current===advCurrent&&!advBusy)advDraft(r.script)}catch(e){$('advMsg').textContent=e.message}};
+$('advText').oninput=()=>mark('adventure');
+function advPayload(){return {id:advCurrent.id,original:advCurrent.script,script:$('advText').value}}
+function advResult(r){$('advMsg').textContent=[r.message,...r.errors,...r.warnings].join('\\n')}
+$('advValidate').onclick=async()=>{try{advResult(await api('/adventure-validate',advPayload()))}catch(e){$('advMsg').textContent=e.message}};
+$('advSave').onclick=async()=>{if(!advCurrent||advBusy)return;advBusy=true;advEnable();try{let d=advPayload(),r=await api('/adventure-validate',d);advResult(r);if(r.errors.length)return;if(r.warnings.length&&!confirm(r.warnings.join('\\n')+'\\nSave anyway?'))return;d.confirmWarnings=true;advResult(await api('/adventure-save',d));advCurrent.script=d.script;clear('adventure');try{let fresh=await api('/adventure',{id:d.id});advCurrent.backups=fresh.backups;advBackupOptions()}catch(e){}}catch(e){$('advMsg').textContent=e.message}finally{advBusy=false;advEnable()}};
+function advContext(){return 'MAZORA ADVENTURE CONTEXT\\nUse actual engine syntax. Preserve unrelated labels and events. Return a complete replacement scripts.inc. Collision data and external dependencies are not fully included.\\n'+JSON.stringify({...advCurrent,draft:$('advText').value},null,2)}
+$('advExport').onclick=()=>{let u=URL.createObjectURL(new Blob([advContext()],{type:'text/plain'}));let a=document.createElement('a');a.href=u;a.download=advCurrent.id+'_adventure_context.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('advCopy').onclick=async()=>{try{await navigator.clipboard.writeText(advContext());$('advMsg').textContent='Context copied'}catch(e){$('advMsg').textContent='Clipboard unavailable. Use Download AI context instead.'}};
+</script>''' 
+"""Mazora static map renderer v2. Read-only; Python 3 + Pillow.
+Uses independent C symbol bindings for graphics, palettes, metatiles and attributes.
+An optional animation step samples supported primary tileset animation sequences;
+it is not a full runtime or frame-accurate simulation.
+"""
+import argparse, json, re, struct
+from pathlib import Path
+from functools import lru_cache
+from PIL import Image, ImageDraw
+
+class Renderer:
+    def __init__(self, root):
+        self.root=Path(root)
+        self.layouts={x['id']:x for x in json.loads((self.root/'data/layouts/layouts.json').read_text())['layouts']}
+        m=(self.root/'src/data/tilesets/metatiles.h').read_text()
+        g=(self.root/'src/data/tilesets/graphics.h').read_text()
+        h=(self.root/'src/data/tilesets/headers.h').read_text()
+        bins=dict(re.findall(r'(gMetatil\w+)\[\]\s*=\s*INCBIN_U16\("([^"]+)"\)',m))
+        # Attributes use either INCBIN_U16 or INCBIN_U32, depending on source version.
+        bins.update(re.findall(r'(gMetatil\w+)\[\]\s*=\s*INCBIN_U32\("([^"]+)"\)',m))
+        gfx=dict(re.findall(r'(gTilesetTiles_\w+)\[\]\s*=\s*INCGFX_U32\("([^"]+)"',g))
+        pals={k:re.findall(r'INCGFX_U16\("([^"]+)"',b) for k,b in re.findall(r'(gTilesetPalettes_\w+)\[\]\[16\]\s*=\s*\{(.*?)\};',g,re.S)}
+        self.assets={}; self.last_diagnostics={}
+        for name,body in re.findall(r'const struct Tileset (gTileset_\w+)\s*=\s*\{(.*?)\};',h,re.S):
+            f=dict(re.findall(r'\.(\w+)\s*=\s*(\w+)',body))
+            mp=bins.get(f.get('metatiles')); ap=bins.get(f.get('metatileAttributes'))
+            if not mp or not ap: continue
+            # General's generated graphics declaration is absent from this inspection;
+            # its conventional matching assets are present. No cross-tileset guessing.
+            gp=gfx.get(f.get('tiles'))
+            if gp is None and name=='gTileset_General': gp='data/tilesets/primary/general/tiles.png'
+            pp=pals.get(f.get('palettes'))
+            if pp is None and name=='gTileset_General': pp=[f'data/tilesets/primary/general/palettes/{i:02}.pal' for i in range(16)]
+            self.assets[name]=(gp,pp,mp,ap)
+    @lru_cache(maxsize=128)
+    def png_tiles(self,path):
+        with Image.open(self.root/path) as im:
+            if im.mode!='P' or im.width%8 or im.height%8: raise ValueError(f'{path}: invalid indexed tile sheet')
+            return tuple(im.crop((x,y,x+8,y+8)).tobytes() for y in range(0,im.height,8) for x in range(0,im.width,8))
+    @lru_cache(maxsize=32)
+    def tileset(self,name,frlg):
+        gp,pp,mp,ap=self.assets[name]
+        if gp is None or pp is None: raise ValueError(f'{name}: unresolved C graphics/palette symbol')
+        tiles=self.png_tiles(gp); palettes=[]
+        for p in pp:
+            lines=(self.root/p).read_text().splitlines()
+            colors=[tuple(map(int,line.split())) for line in lines[3:19]]
+            if len(colors)!=16 or any(len(c)!=3 for c in colors): raise ValueError(f'{p}: invalid palette')
+            palettes.append(colors)
+        meta=list(struct.iter_unpack('<8H',(self.root/mp).read_bytes()))
+        attr=[x[0] for x in struct.iter_unpack('<I' if frlg else '<H',(self.root/ap).read_bytes())]
+        return tiles,palettes,meta,attr
+    def read_layout(self,l):
+        raw=(self.root/l['blockdata_filepath']).read_bytes(); n=l['width']*l['height']*2
+        # Only accept a single zero word after an odd number of cells (word alignment).
+        padded=(n%4==2 and len(raw)==n+2 and raw[-2:]==b'\0\0')
+        if len(raw)!=n and not padded: raise ValueError(f'{l["id"]}: expected {n} bytes, found {len(raw)}')
+        self.last_diagnostics['trailing_zero_word']=padded
+        return [x[0] for x in struct.iter_unpack('<H',raw[:n])]
+    def read_map(self,name):
+        if name in self.layouts: m={}; l=self.layouts[name]
+        else:
+            m=json.loads((self.root/'data/maps'/name/'map.json').read_text()); l=self.layouts[m['layout']]
+        return m,l,self.read_layout(l)
+    def animated_tiles(self,primary,step):
+        # Sample source sequences in order. Different update phases and callback
+        # periods are intentionally not simulated; secondary callbacks are pending.
+        if step is None: return {}
+        if primary=='gTileset_General':
+            base='data/tilesets/primary/general/anim'; specs=[('flower',508,[0,1,0,2]),('water',432,list(range(8))),('sand_water_edge',464,[0,1,2,3,4,5,6,0]),('waterfall',496,list(range(4))),('land_water_edge',480,list(range(4)))]
+        elif primary=='gTileset_Building':
+            base='data/tilesets/primary/building/anim'; specs=[('tv_turned_on',496,[0,1])]
+        else: return {}
+        out={}
+        for name,start,sequence in specs:
+            for i,t in enumerate(self.png_tiles(f'{base}/{name}/{sequence[step%len(sequence)]}.png')): out[start+i]=t
+        return out
+    def render(self,name,overlay=False,animation_step=None,make_palette=False):
+        self.last_diagnostics={}; m,l,cells=self.read_map(name); w,h=l['width'],l['height']; frlg=l['layout_version']=='frlg'; split=640 if frlg else 512; ps=7 if frlg else 6
+        a=self.tileset(l['primary_tileset'],frlg)
+        b=self.tileset(l['secondary_tileset'],frlg) if l['secondary_tileset']!='0' else ((),[],[],[])
+        palettes=a[1][:ps]+b[1][ps:13]; backdrop=(0,0,0,255); missing=set(); occluded=set()
+        anim=self.animated_tiles(l['primary_tileset'],animation_step)
+        @lru_cache(None)
+        def tile(ref):
+            i=ref&1023; p=ref>>12; bank,idx=(a,i) if i<split else (b,i-split)
+            pixels=anim.get(i)
+            if pixels is None and idx<len(bank[0]): pixels=bank[0][idx]
+            if pixels is None or p>=len(palettes) or any(v>=16 for v in pixels): return Image.new('RGBA',(8,8),(255,0,255,255)),('tile',i,p)
+            colors=palettes[p]; out=Image.new('RGBA',(8,8)); out.putdata([(*colors[v],255) if v else (0,0,0,0) for v in pixels])
+            if ref&1024: out=out.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if ref&2048: out=out.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            return out,None
+        @lru_cache(None)
+        def meta(i):
+            bank,idx=(a,i) if i<split else (b,i-split)
+            if idx>=len(bank[2]) or idx>=len(bank[3]):
+                missing.add(('metatile',i)); return Image.new('RGBA',(16,16),(255,0,255,255))
+            refs=bank[2][idx]; layer=(bank[3][idx]>>(29 if frlg else 12))&(3 if frlg else 15)
+            out=Image.new('RGBA',(16,16),backdrop)
+            if layer not in (0,1,2): missing.add(('layer',i,layer))
+            for j in range(4):
+                pos=(j%2*8,j//2*8)
+                top,te=tile(refs[j+4]); lower,le=tile(refs[j]); layers=[(lower,le),(top,te)]
+                if layer==0: layers.insert(0,tile(0x3014))
+                for k,(im,err) in enumerate(layers):
+                    if err:
+                        # A known fully opaque higher layer makes this unknown tile
+                        # irrelevant to static pixels, but retain the warning for sprite layering.
+                        if any(e is None and u.getchannel('A').getextrema()==(255,255) for u,e in layers[k+1:]): occluded.add(err)
+                        else: missing.add(err)
+                    out.alpha_composite(im,pos)
+            return out
+        image=Image.new('RGBA',(w*16,h*16),backdrop)
+        # Undefined map cells use the repeating border, per MapGridGetMetatileIdAt.
+        border=None
+        if 0x3ff in cells:
+            border=[x[0] for x in struct.iter_unpack('<H',(self.root/l['border_filepath']).read_bytes())]
+        for i,c in enumerate(cells):
+            x,y=i%w,i//w; met=c&1023
+            if c==0x3ff:
+                bw=l.get('border_width',2) if frlg else 2; bh=l.get('border_height',2) if frlg else 2
+                met=border[(x%bw)+(y%bh)*bw]&1023
+            image.paste(meta(met),(x*16,y*16))
+        if overlay:
+            o=Image.new('RGBA',image.size); d=ImageDraw.Draw(o)
+            for i,c in enumerate(cells):
+                x,y=i%w*16,i//w*16
+                if c==0x3ff or (c>>10)&3: d.rectangle((x,y,x+15,y+15),fill=(240,40,40,95))
+                d.rectangle((x,y,x+15,y+15),outline=(255,255,255,40))
+            for kind,color in [('object_events',(0,190,255,255)),('warp_events',(255,210,0,255)),('coord_events',(210,120,255,255)),('bg_events',(40,255,140,255))]:
+                for e in m.get(kind,[]):
+                    x,y=e['x']*16,e['y']*16; d.ellipse((x+4,y+4,x+11,y+11),fill=color,outline=(0,0,0,255))
+            image=Image.alpha_composite(image,o)
+        self.last_diagnostics['occluded_references']=sorted(occluded-missing)
+        result_issues=sorted(missing)
+        if make_palette:
+            # Fixed ID slots make atlas coordinates independent of filtering.
+            self.palette_image=Image.new('RGBA',(16*16,64*16),(0,0,0,0)); self.palette_entries=[]
+            for bank,offset,limit in ((a,0,split),(b,split,1023-split)):
+                for idx in range(min(len(bank[2]),len(bank[3]),limit)):
+                    metid=offset+idx; missing.clear(); occluded.clear(); meta.cache_clear()
+                    tile_image=meta(metid); self.palette_image.paste(tile_image,((metid%16)*16,(metid//16)*16))
+                    attr=bank[3][idx]; behavior=attr&(511 if frlg else 255)
+                    self.palette_entries.append(dict(id=metid,bank='primary' if offset==0 else 'secondary',index=idx,behavior=behavior,layer=(attr>>(29 if frlg else 12))&(3 if frlg else 15),attribute=attr,paintable=not missing))
+        return image,result_issues
+
+
+# Map Studio v0.6.5: source-backed terrain editor.
+# Rebuild the renderer for each request so saved source changes are visible.
+def studio_map_catalog():
+    sources=map_sources()
+    groups=json.loads((ROOT/'data/maps/map_groups.json').read_text())
+    registered={name for group in groups['group_order'] for name in groups[group]}
+    layouts=json.loads((ROOT/'data/layouts/layouts.json').read_text())['layouts']
+    by_layout={l['id']:l for l in layouts}
+    counts={}
+    for _,m in sources: counts[m['layout']]=counts.get(m['layout'],0)+1
+    return [dict(id=m['id'],name=m['name'],region=m.get('region',''),layout=m['layout'],registered=p.parent.name in registered,
+                 version=by_layout.get(m['layout'],{}).get('layout_version','unknown'),shared=counts[m['layout']]) for p,m in sources]
+
+def studio_behavior_names(frlg):
+    file='metatile_behaviors_frlg.h' if frlg else 'metatile_behaviors.h'
+    path=ROOT/'include/constants'/file
+    if not path.is_file(): return {}
+    s=re.sub(r'/\*.*?\*/|//[^\n]*','',path.read_text(),flags=re.S)
+    if frlg:
+        return {int(v,0):k for k,v in re.findall(r'^\s*#define\s+(MB_FRLG_\w+)\s+(0[xX][0-9a-fA-F]+|\d+)\s*$',s,re.M)}
+    match=re.search(r'enum\s*\{(.*?)\}',s,re.S)
+    if not match: return {}
+    result={}; n=-1
+    for entry in match[1].split(','):
+        match_entry=re.fullmatch(r'\s*(MB_\w+)(?:\s*=\s*(0[xX][0-9a-fA-F]+|\d+))?\s*',entry)
+        if not match_entry: break
+        n=int(match_entry[2],0) if match_entry[2] else n+1
+        result[n]=match_entry[1]
+    return result
+
+# Built-in object stamps: original map cell words captured from the inspected assets.
+# The tileset pair is part of the stamp's identity; IDs are not globally portable.
+def studio_object_stamps(layout, palette):
+    pair=(layout['layout_version'],layout['primary_tileset'],layout['secondary_tileset'])
+    presets={
+        ('emerald','gTileset_General','gTileset_Petalburg'):[
+            ('tree','Tree / evergreen','31ce 31cf;05d6 05d5;05dc 05dd'),
+            ('house-west','House / Brendan style','3208 3209 3209 3209 320a;0610 0611 0611 0611 0612;0618 0619 0619 0619 061a;0622 0632 0630 0640 0621;062a 063a 0638 0648 0629'),
+            ('house-east','House / May style','3208 3209 3209 3209 320a;0610 0611 0611 0611 0612;0618 0619 0619 0619 061a;0620 0640 0631 0632 0623;0628 0648 0639 063a 062b'),
+            ('lab','Laboratory / building','320c 3242 3243 320d 320d 320d 320e;0614 064a 064b 0615 0615 0615 0616;0614 0615 0615 0615 0615 0615 0616;061e 060f 060f 062c 0641 062d 061f;0626 0617 0617 0634 0649 0635 0627'),
+            ('flower','Flowers / flower patch','3004 3004;3004 3004')],
+        ('emerald','gTileset_Building','gTileset_BrendansMaysHouse'):[
+            ('bedroom-rug','Bedroom rug / carpet','3298 3299 3299 329a;32a0 32a1 32a1 32a2;32a0 32a1 32a1 32a2;32a8 32a9 32a9 32aa')]
+    }
+    allowed={x['id'] for x in palette if x['paintable']}; out=[]
+    for ident,name,source in presets.get(pair,[]):
+        rows=[[int(x,16) for x in row.split()] for row in source.split(';')]
+        words=[x for row in rows for x in row]
+        if all((x&1023) in allowed for x in words):
+            out.append(dict(id='builtin:'+ident,name=name,w=len(rows[0]),h=len(rows),words=words))
+    return out
+
+# Event editor keeps existing array indices stable. Group IDs are Studio metadata only.
+EVENT_KINDS=('object_events','warp_events','coord_events','bg_events')
+EVENT_EDIT_FIELDS={'object_events':('x','y','elevation','graphics_id','movement_type','movement_range_x','movement_range_y','script','flag'), 'warp_events':('x','y','elevation','dest_map','dest_warp_id'), 'coord_events':('x','y','elevation','var','var_value','script','weather'), 'bg_events':('x','y','elevation','player_facing_dir','script')}
+def event_metadata_path(p):
+    return ROOT/'.mazora-studio'/'groups'/(p.parent.name+'.json')
+def event_groups(p):
+    f=event_metadata_path(p)
+    return json.loads(f.read_text()) if f.is_file() else {}
+def event_snapshot(m):
+    return {k:m.get(k,[]) or [] for k in EVENT_KINDS}
+def event_catalog():
+    result={}
+    for k in ('graphics_id','movement_type','flag','var','weather','player_facing_dir'):
+        result[k]=sorted({str(e[k]) for _,m in map_sources() for kind in EVENT_KINDS for e in m.get(kind,[]) or [] if k in e})
+    return result
+def studio_events(d,commit=False):
+    matches=[(p,m) for p,m in map_sources() if m['id']==d.get('id')]
+    if len(matches)!=1:raise ValueError('Unknown map')
+    p,m=matches[0]; original=event_snapshot(m); groups=event_groups(p)
+    if not commit:return dict(events=original,groups=groups,options=event_catalog(), destinations=[dict(id=v['id'],name=v['name'],warps=[dict(index=i,x=e['x'],y=e['y']) for i,e in enumerate(v.get('warp_events') or [])]) for _,v in map_sources()], connections=m.get('connections') or [])
+    if state['status']=='building':raise ValueError('Wait for build')
+    if d.get('original')!=original or d.get('original_groups')!=groups:raise ValueError('Events or groups changed on disk; reload map')
+    updated=d.get('events'); newgroups=d.get('groups')
+    if not isinstance(updated,dict) or set(updated)!=set(EVENT_KINDS) or not isinstance(newgroups,dict):raise ValueError('Invalid event payload')
+    l=next(x for x in json.loads((ROOT/'data/layouts/layouts.json').read_text())['layouts'] if x['id']==m['layout']);w,h=l['width'],l['height']; options=event_catalog()
+    sf=p.with_name('scripts.inc'); labels=set(re.findall(r'^([A-Za-z_][A-Za-z_0-9]*):{1,2}',sf.read_text(),re.M)) if sf.is_file() else set()
+    for kind in EVENT_KINDS:
+        old=original[kind]; arr=updated[kind]
+        if not isinstance(arr,list) or len(arr)<len(old) or len(arr)>max(64,len(old)):raise ValueError('Cannot delete/reorder events; maximum 64 per kind')
+        for i,e in enumerate(arr):
+            prev=old[i] if i<len(old) else None
+            if e==prev:continue
+            if not isinstance(e,dict):raise ValueError('Invalid event')
+            if prev is not None:
+                if set(e)!=set(prev) or any(e[k]!=prev[k] for k in e if k not in EVENT_EDIT_FIELDS[kind]):raise ValueError('Protected event identity or special fields changed')
+            else:
+                required={'warp_events':{'x','y','elevation','dest_map','dest_warp_id'},'object_events':{'graphics_id','x','y','elevation','movement_type','movement_range_x','movement_range_y','trainer_type','trainer_sight_or_berry_tree_id','script','flag'},'coord_events':{'type','x','y','elevation','var','var_value','script'},'bg_events':{'type','x','y','elevation','player_facing_dir','script'}}[kind]
+                if set(e)!=required or (kind=='object_events' and (e['trainer_type']!='TRAINER_TYPE_NONE' or e['trainer_sight_or_berry_tree_id']!='0')) or (kind=='coord_events' and e['type']!='trigger') or (kind=='bg_events' and e['type']!='sign'):raise ValueError('Unsupported new event schema')
+            if kind=='warp_events' and (prev is None or any(e[k]!=prev[k] for k in ('dest_map','dest_warp_id'))):
+                target=next((v for _,v in map_sources() if v['id']==e['dest_map']),None)
+                if not target or not re.fullmatch(r'[0-9]+',str(e['dest_warp_id'])):raise ValueError('Choose an existing destination warp')
+                count=len(arr) if target['id']==m['id'] else len(target.get('warp_events') or [])
+                if not 0<=int(e['dest_warp_id'])<count:raise ValueError('Destination warp does not exist; save destination first')
+            for key,limit in [('x',w-1),('y',h-1),('elevation',15),('movement_range_x',15),('movement_range_y',15)]:
+                if key in e and (prev is None or e[key]!=prev[key]) and (type(e[key]) is not int or not 0<=e[key]<=limit):raise ValueError('Invalid '+key)
+            for key,values in options.items():
+                if key in e and (prev is None or e[key]!=prev[key]) and e[key] not in values:raise ValueError('Unsupported '+key)
+            if 'script' in e and (prev is None or e['script']!=prev['script']) and e['script'] not in labels and not (kind=='object_events' and e['script']=='0x0'):raise ValueError('Script must be an existing saved local label (save script first)')
+            if 'var_value' in e and (prev is None or e['var_value']!=prev['var_value']) and not re.fullmatch(r'(?:[0-9]{1,5}|0x[0-9a-fA-F]{1,4})',str(e['var_value'])):raise ValueError('Trigger value must be numeric')
+            if 'var_value' in e and (prev is None or e['var_value']!=prev['var_value']) and int(str(e['var_value']),16 if str(e['var_value']).startswith('0x') else 10)>65535:raise ValueError('Trigger value exceeds 65535')
+    for gid,g in newgroups.items():
+        if not re.fullmatch(r'[1-9][0-9]{0,5}',gid) or not isinstance(g,dict) or set(g)!={'name','members'} or not isinstance(g['name'],str) or not 1<=len(g['name'])<=80 or not isinstance(g['members'],list) or len(set(g['members']))!=len(g['members']) or any(type(i) is not int or not 0<=i<len(updated['object_events']) for i in g['members']):raise ValueError('Invalid group')
+    changes={}
+    for k in EVENT_KINDS:
+        if updated[k]!=original[k]:m[k]=updated[k]
+    if updated!=original:changes[p]=(json.dumps(m,indent=2,ensure_ascii=False)+'\n').encode()
+    if newgroups!=groups:
+        f=event_metadata_path(p);f.parent.mkdir(parents=True,exist_ok=True)
+        # Existing backup helper expects existing files. Seed only an empty metadata file.
+        if not f.exists():f.write_text('{}\n')
+        changes[f]=(json.dumps(newgroups,indent=2,ensure_ascii=False)+'\n').encode()
+    if changes:write_changes(changes)
+    return dict(message='Events and groups saved. Build to test; existing indices preserved.',events=updated,groups=newgroups)
+
+def studio_connections(d):
+    if state['status']=='building':raise ValueError('Wait for build')
+    maps={m['id']:(p,m) for p,m in map_sources()}; a=d.get('id'); b=d.get('target'); direction=d.get('direction'); offset=d.get('offset')
+    opposite={'up':'down','down':'up','left':'right','right':'left'}
+    if a not in maps or b not in maps or a==b or direction not in opposite or type(offset) is not int:raise ValueError('Invalid connection')
+    pa,ma=maps[a];pb,mb=maps[b]; ca=ma.get('connections') or [];cb=mb.get('connections') or []
+    if ca!=d.get('original'):raise ValueError('Connections changed; reload')
+    layouts={v['id']:v for v in json.loads((ROOT/'data/layouts/layouts.json').read_text())['layouts']};axis='width' if direction in ('up','down') else 'height'; wa=layouts[ma['layout']][axis];wb=layouts[mb['layout']][axis]
+    if not -wb<offset<wa:raise ValueError('Map edges must overlap')
+    rev=opposite[direction]; forward=dict(map=b,offset=offset,direction=direction); backward=dict(map=a,offset=-offset,direction=rev)
+    if any(c['direction']==direction and c['map']!=b for c in ca) or any(c['direction']==rev and c['map']!=a for c in cb):raise ValueError('Edge already connects to another map; protected')
+    ma['connections']=[c for c in ca if not(c['direction']==direction and c['map']==b)]+[forward];mb['connections']=[c for c in cb if not(c['direction']==rev and c['map']==a)]+[backward]
+    write_changes({p:(json.dumps(m,indent=2,ensure_ascii=False)+'\n').encode() for p,m in [(pa,ma),(pb,mb)]});return dict(message='Reciprocal connection saved',connections=ma['connections'])
+# Location structure operations. Keep source registries append-only and use the
+# existing mapjson build pipeline rather than editing generated assembly files.
+def structure_write(changes):
+    backup=Path.home()/'.monster-studio-backups'/str(time.time_ns())
+    before={}; root=ROOT.resolve()
+    for p in changes:
+        if not p.resolve().is_relative_to(root) or p.is_symlink():raise ValueError('Unsafe project path')
+        before[p]=p.read_bytes() if p.is_file() else None
+        if p.exists() and before[p] is None:raise ValueError('Expected a file: '+str(p))
+    backup.mkdir(parents=True,exist_ok=False)
+    for p,raw in before.items():
+        if raw is not None:
+            q=backup/p.relative_to(ROOT);q.parent.mkdir(parents=True,exist_ok=True);q.write_bytes(raw)
+    (backup/'studio-structure-manifest.json').write_text(json.dumps({'created':[p.relative_to(ROOT).as_posix() for p,raw in before.items() if raw is None],'modified':[p.relative_to(ROOT).as_posix() for p,raw in before.items() if raw is not None]},indent=2)+'\n')
+    written=[];temps=[];dirs=[]
+    try:
+        for p,raw in changes.items():
+            if not p.parent.exists():p.parent.mkdir(parents=True);dirs.append(p.parent)
+            with tempfile.NamedTemporaryFile(dir=p.parent,prefix='.studio-',delete=False) as f:
+                q=Path(f.name);temps.append(q);f.write(raw)
+            os.replace(q,p);written.append(p)
+    except Exception:
+        for p in reversed(written):
+            if before[p] is None:p.unlink(missing_ok=True)
+            else:p.write_bytes(before[p])
+        raise
+    finally:
+        for p in temps:p.unlink(missing_ok=True)
+        for p in reversed(dirs):
+            if not any(p.iterdir()):p.rmdir()
+    state['status']='edited'
+    return backup.name
+
+def structure_json(doc):return (json.dumps(doc,indent=2,ensure_ascii=False)+'\n').encode()
+
+def studio_structure(d,action):
+    if state['status']=='building':raise ValueError('Wait for the ROM build')
+    maps=map_sources();match=[(p,m) for p,m in maps if m['id']==d.get('id')]
+    if len(match)!=1:raise ValueError('Unknown location')
+    p,m=match[0];lp=ROOT/'data/layouts/layouts.json';gp=ROOT/'data/maps/map_groups.json'
+    ld=json.loads(lp.read_text());gd=json.loads(gp.read_text());layouts={l['id']:l for l in ld['layouts']};l=layouts[m['layout']]
+    if l.get('layout_version')!='emerald':raise ValueError('New locations and resizing currently support Emerald layouts only')
+    w,h=d.get('width'),d.get('height')
+    if type(w) is not int or type(h) is not int or not(5<=w<=128 and 5<=h<=128) or (w+15)*(h+14)>10240:raise ValueError('Use dimensions 5–128, with (width+15) × (height+14) no more than 10240 cells')
+    ow,oh=l['width'],l['height'];bp=ROOT/l['blockdata_filepath'];raw=bp.read_bytes()
+    if d.get('revision')!=studio_map_revision(l,raw):raise ValueError('Layout changed on disk; reload first')
+    r=Renderer(ROOT)
+    try:
+        cells=r.read_layout(l);r.render(p.parent.name,make_palette=True);allowed={e['id'] for e in r.palette_entries if e['paintable']}
+    finally:r.png_tiles.cache_clear();r.tileset.cache_clear()
+    fill=d.get('fill')
+    if type(fill) is not int or not 0<=fill<=65535 or fill&1023 not in allowed or fill&1023==1023:raise ValueError('Select a valid ordinary tile for the fill')
+    # Always preserve existing coordinates; only the right and bottom edges change.
+    out=[fill]*(w*h)
+    if action=='resize' or d.get('copy_terrain') is True:
+        for y in range(min(h,oh)):out[y*w:y*w+min(w,ow)]=cells[y*ow:y*ow+min(w,ow)]
+    packed=struct.pack('<'+'H'*len(out),*out)
+    if action=='resize':
+        if w==ow and h==oh:raise ValueError('Dimensions are unchanged')
+        if sum(1 for a in layouts.values() if (ROOT/a['blockdata_filepath']).resolve()==bp.resolve())!=1 or sum(1 for _,a in maps if a['layout']==l['id'])!=1:raise ValueError('Shared layouts cannot be resized in this version')
+        if m.get('shared_events_map') or m.get('shared_scripts_map') or any(a.get('shared_events_map')==m['name'] for _,a in maps):raise ValueError('Shared event/script maps are protected from resizing')
+        for kind in EVENT_KINDS:
+            for i,e in enumerate(m.get(kind) or []):
+                if not(0<=e['x']<w and 0<=e['y']<h):raise ValueError(f'Resize would leave {kind} #{i+1} outside the map; move it first')
+        byid={a['id']:a for _,a in maps}
+        for _,a in maps:
+            for c in a.get('connections') or []:
+                if a['id']!=m['id'] and c['map']!=m['id']:continue
+                direction=c['direction']
+                if direction not in ('up','down','left','right'):raise ValueError('Special connections are protected during resizing')
+                target=byid.get(c['map'])
+                if target is None:raise ValueError('Unresolved connection; resizing protected')
+                axis='width' if direction in ('up','down') else 'height';new=w if axis=='width' else h
+                a_size=new if a['id']==m['id'] else layouts[a['layout']][axis]; b_size=new if target['id']==m['id'] else layouts[target['layout']][axis]
+                if not -b_size<c['offset']<a_size:raise ValueError('Resize would disconnect an existing map edge')
+        if d.get('confirm') is not True:raise ValueError('Confirm resizing and review hard-coded script coordinates and edge changes')
+        l.update(width=w,height=h);backup=structure_write({lp:structure_json(ld),bp:packed})
+        return dict(id=m['id'],message=f'Resized {ow} × {oh} to {w} × {h}; backup {backup}. Review scripts and connections before playing.')
+    if action!='create':raise ValueError('Unknown structure operation')
+    name=d.get('name')
+    if not isinstance(name,str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9 ]{0,31}',name.strip()):raise ValueError('Use 1–32 letters, digits or spaces; start with a letter')
+    words=name.strip().split();slug='Mazora'+''.join(x[0].upper()+x[1:] for x in words);key='MAZORA_'+'_'.join(x.upper() for x in words);mid='MAP_'+key;lid='LAYOUT_'+key
+    if any(a['id'].upper()==mid or a['name'].lower()==slug.lower() for _,a in maps) or lid in layouts:raise ValueError('A location with this name already exists')
+    md=ROOT/'data/maps'/slug;bd=ROOT/'data/layouts'/slug
+    if md.exists() or bd.exists():raise ValueError('Location folder already exists')
+    groups=[g for g in gd['group_order'] if p.parent.name in gd[g]]
+    if len(groups)!=1 or len(gd[groups[0]])>=254:raise ValueError('Template must be registered in an existing map group with room')
+    if m.get('region')!='REGION_HOENN':raise ValueError('Select a Hoenn template for this release')
+    ep=ROOT/'data/event_scripts.s';et=ep.read_text();template_path=p.with_name('scripts.inc').relative_to(ROOT).as_posix()
+    include=re.compile(r'^([ \t]*)\.include[ \t]+"'+re.escape(template_path)+r'"[ \t]*(?:\r?\n|$)',re.M);hits=list(include.finditer(et))
+    if len(hits)!=1:raise ValueError('Template must have exactly one direct script include; choose another location')
+    hit=hits[0];rel=(md/'scripts.inc').relative_to(ROOT).as_posix();et=et[:hit.end()]+('' if hit[0].endswith('\n') else '\n')+hit[1]+'.include "'+rel+'"\n'+et[hit.end():]
+    nl=dict(l,id=lid,name=slug+'_Layout',width=w,height=h,border_filepath=(bd/'border.bin').relative_to(ROOT).as_posix(),blockdata_filepath=(bd/'map.bin').relative_to(ROOT).as_posix())
+    nm={k:m[k] for k in ('music','region','region_map_section','requires_flash','weather','map_type','allow_cycling','allow_escaping','allow_running','show_map_name','battle_scene') if k in m}
+    nm.update(id=mid,name=slug,layout=lid,show_map_name=False,connections=None,**{k:[] for k in EVENT_KINDS})
+    # A dedicated overworld map section is intentionally deferred: region-map
+    # indices are engine-visible. Never rename the template's shared section.
+    gd[groups[0]].append(slug);ld['layouts'].append(nl)
+    script=(slug+'_MapScripts::\n\t.byte 0\n').encode()
+    if d.get('confirm') is not True:raise ValueError('Confirm new location creation')
+    backup=structure_write({lp:structure_json(ld),gp:structure_json(gd),ep:et.encode(),md/'map.json':structure_json(nm),md/'scripts.inc':script,bd/'border.bin':(ROOT/l['border_filepath']).read_bytes(),bd/'map.bin':packed})
+    return dict(id=mid,message=f'Created {slug} ({w} × {h}); backup {backup}. Add a warp or map connection to visit it. Region map section inherited; popup disabled.')
+
+def studio_map_view(d):
+    matches=[(p,m) for p,m in map_sources() if m['id']==d.get('id')]
+    if len(matches)!=1: raise ValueError('Unknown or ambiguous location ID')
+    p,m=matches[0]
+    r=Renderer(ROOT)
+    try:
+        l=r.layouts[m['layout']]
+        w,h=l['width'],l['height']
+        if w<=0 or h<=0 or w*h>65536: raise ValueError('Layout exceeds viewer safety limit')
+        image,issues=r.render(p.parent.name,make_palette=True)
+        diagnostics=dict(r.last_diagnostics)
+        _,_,cells=r.read_map(p.parent.name)
+        frlg=l['layout_version']=='frlg'; split=640 if frlg else 512
+        a=r.tileset(l['primary_tileset'],frlg)
+        b=r.tileset(l['secondary_tileset'],frlg) if l['secondary_tileset']!='0' else ((),[],[],[])
+        names=studio_behavior_names(frlg)
+        border=None; effective=[]; attrs={}
+        if 0x3ff in cells:
+            border=[x[0] for x in struct.iter_unpack('<H',(ROOT/l['border_filepath']).read_bytes())]
+        for i,c in enumerate(cells):
+            met=c&1023
+            if c==0x3ff:
+                bw=l.get('border_width',2) if frlg else 2; bh=l.get('border_height',2) if frlg else 2
+                met=border[((i%w)%bw)+((i//w)%bh)*bw]&1023
+            effective.append(met)
+            if met in attrs: continue
+            bank,idx=(a,met) if met<split else (b,met-split)
+            attr=bank[3][idx] if idx<len(bank[3]) else None
+            behavior=attr&(511 if frlg else 255) if attr is not None else None
+            attrs[met]={'bank':'primary' if met<split else 'secondary','index':idx,'behavior':behavior,'behavior_name':names.get(behavior),'layer':(attr>>(29 if frlg else 12))&(3 if frlg else 15) if attr is not None else None,'attribute':attr}
+        for entry in r.palette_entries:
+            entry['behavior_name']=names.get(entry['behavior'])
+            attrs[entry['id']]={k:v for k,v in entry.items() if k not in ('id','paintable')}
+        atlas=io.BytesIO(); r.palette_image.save(atlas,format='PNG')
+        raw=(ROOT/l['blockdata_filepath']).read_bytes()
+        events=[]
+        for kind in ('object_events','warp_events','coord_events','bg_events'):
+            for i,event in enumerate(m.get(kind,[]) or []):
+                x,y=event['x'],event['y']
+                events.append(dict(kind=kind,index=i,x=x,y=y,outside=not(0<=x<w and 0<=y<h),data=event))
+        buf=io.BytesIO(); image.save(buf,format='PNG')
+        shared_ids={v['id'] for v in r.layouts.values() if (ROOT/v['blockdata_filepath']).resolve()==(ROOT/l['blockdata_filepath']).resolve()}
+        shared=[x['id'] for _,x in map_sources() if x['layout'] in shared_ids]
+        if len(shared_ids)>1 and len(shared)<2: shared+=['Other layout: '+v for v in sorted(shared_ids-{l['id']})]
+        return dict(id=m['id'],name=m['name'],layout=l,width=w,height=h,cells=cells,effective=effective,attrs=attrs,
+                    events=events,connections=m.get('connections') or [],shared=shared,issues=issues,diagnostics=diagnostics,
+                    png=base64.b64encode(buf.getvalue()).decode('ascii'),
+                    palette_png=base64.b64encode(atlas.getvalue()).decode('ascii'),palette=r.palette_entries,stamps=studio_object_stamps(l,r.palette_entries),revision=studio_map_revision(l,raw))
+    finally:
+        # functools caches hold self references; clear between requests to bound memory.
+        r.png_tiles.cache_clear(); r.tileset.cache_clear()
+
+HTML += '<script>\n(()=>{\nconst panel=document.createElement(\'section\');panel.id=\'visualMapPanel\';panel.style.display=\'none\';\npanel.innerHTML=`<style>\n#visualMapPanel .mapToolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#visualMapPanel .mapToolbar button{min-width:48px}#visualMapPanel .mapChecks{display:flex;gap:8px;flex-wrap:wrap}#visualMapPanel .mapChecks label{display:flex;align-items:center;gap:6px;border:1px solid #52677a;padding:8px;border-radius:8px;margin:2px 0;font-size:14px}#visualMapPanel input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:#5ac6a0}#vmViewport{position:relative;height:clamp(260px,56vh,620px);overflow:auto;background:#101821;border:1px solid #52677a;border-radius:10px;touch-action:none;overscroll-behavior:contain;user-select:none;-webkit-user-select:none;cursor:grab}#vmViewport:active{cursor:grabbing}#vmSurface{position:relative;transform-origin:top left;overflow:hidden}#vmSurface img,#vmSurface canvas{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}#vmSurface img{image-rendering:crisp-edges;image-rendering:pixelated}#visualMapPanel pre{max-height:360px}#vmEventList button{font-size:14px;text-align:left;width:100%;background:#111e29;overflow-wrap:anywhere}#vmEventList{max-height:300px;overflow:auto}#vmStatus{white-space:pre-wrap;color:#a5e9c8}#vmDetails{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;font-size:14px}#vmDetails div{background:#111e29;border-radius:6px;padding:8px;overflow-wrap:anywhere}#vmDetails small{display:block}#vmDetails strong{display:block;margin-top:4px}\n</style><h2>Map Studio <small>v0.6.5</small></h2><p>Edit individual tiles, grouped objects, collision and elevation. Save drafts to source, then build to play.</p><div class="grid"><label>Search location<input id="vmSearch" placeholder="Littleroot, Route 101, bedroom"></label><label>Region<select id="vmRegion"><option value="">All regions</option></select></label></div><label class="mapChecks"><span><input id="vmRegistered" type="checkbox" checked> Registered locations only</span></label><select id="vmList" size="5" aria-label="Location"></select><p id="vmCount"></p><div class="mapToolbar"><button id="vmReloadList">Reload locations</button><button id="vmReload">Reload map</button><button id="vmAdventure" disabled>Open in Adventure</button></div><p id="vmStatus" role="status"></p><h3 id="vmTitle">Choose a location</h3><p id="vmSummary"></p><div class="mapToolbar"><button id="vmMinus" aria-label="Zoom out">−</button><button id="vmFit">Fit</button><button id="vmPlus" aria-label="Zoom in">+</button><span id="vmZoom"></span><button id="vmDownload" disabled>Download saved PNG</button></div><div class="mapChecks"><label><input type="checkbox" id="vmGrid">Grid</label><label><input type="checkbox" id="vmCollision">Collision</label><label><input type="checkbox" id="vmElevation">Elevation</label><label><input type="checkbox" id="vmObjects" checked>NPCs</label><label><input type="checkbox" id="vmWarps" checked>Warps</label><label><input type="checkbox" id="vmCoords" checked>Triggers</label><label><input type="checkbox" id="vmBg" checked>Interactions</label></div><p><small>Tap a tile to inspect. Drag to pan. Pinch or use +/− to zoom. Red shading means stored collision is nonzero; actual movement also depends on elevation, behavior and scripts.</small></p><div class="mapToolbar" id="vmLayers"><button id="vmLayerTiles">Tiles</button><button id="vmLayerObjects">Objects</button><button id="vmLayerCollision">Collision</button><button id="vmLayerElevation">Elevation</button></div><p id="vmLayerHint"></p><div id="vmPhysics" hidden><div class="mapToolbar"><label>Collision<select id="vmCollisionValue"><option value="0">0 · Clear</option><option value="1">1 · Blocked</option><option value="2">2 · Nonzero</option><option value="3">3 · Nonzero</option></select></label><label>Elevation<select id="vmElevationValue"></select></label><button id="vmPhysicsPaint">Paint value</button><button id="vmPhysicsPick">Sample value</button></div><small>These are stored engine values, not screen Z-order. Behavior and scripts may still affect movement.</small></div><div id="vmObjectTools" hidden><div class="mapToolbar"><button id="vmCapture">Capture object</button><button id="vmStampPaint">Place object</button><label><input id="vmCopyCollision" type="checkbox" checked> Copy collision</label><label><input id="vmCopyElevation" type="checkbox" checked> Copy elevation</label></div><p id="vmCaptureHint"></p><div id="vmCaptureForm" hidden><label>Group name<input id="vmStampName" placeholder="e.g. Pine tree"></label><button id="vmSaveStamp">Save reusable group</button><button id="vmCancelStamp">Cancel capture</button></div></div><div id="vmViewport" tabindex="0" aria-label="Map canvas"><div id="vmSurface"><img id="vmImage" alt="Reconstructed map"><canvas id="vmCanvas"></canvas></div></div><div id="vmEditPanel"><h3>Tile palette & editing</h3><div class="mapToolbar" id="vmModes"><button id="vmModeInspect">Inspect / pan</button><button id="vmModePaint">Paint</button><button id="vmModePick">Eyedropper</button></div><div class="mapToolbar"><button id="vmUndoTile">Undo</button><button id="vmRedoTile">Redo</button><button id="vmDiscardTiles">Discard draft</button><button id="vmSaveTiles">Save map tiles</button></div><p id="vmEditStatus">Load a location.</p><p id="vmBrush">Choose a tile below.</p><div class="grid"><label>Find tile by ID or behavior<input id="vmTileSearch" placeholder="Grass, MB_..., 123 or 0x7B"></label><label>Palette bank<select id="vmTileBank"><option value="">All tiles</option><option value="primary">Primary</option><option value="secondary">Secondary</option><option value="used">Used on map</option></select></label></div><div class="mapToolbar"><button id="vmPrevTiles">Previous</button><span id="vmPaletteCount"></span><button id="vmNextTiles">Next</button></div><div id="vmPalette"></div><small>Tap a palette tile to select it and enter Paint mode. Tap map tiles to paint. Drag pans in every mode; pinch zooms. Use Eyedropper to sample an existing tile. Single-tile painting preserves collision and elevation. Events stay unchanged. Runtime-only or unresolved tiles cannot be painted.</small></div><div id="vmObjectPanel" hidden><h3>Object library</h3><label>Search grouped objects<input id="vmStampSearch" placeholder="Tree, house, furniture…"></label><p id="vmStampCount"></p><div id="vmStampPalette"></div><small>Built-in groups use inspected source data. Custom groups are saved in this browser, keyed to the exact tileset pair. Objects are stamped into the map as tiles; no NPCs, warps, scripts or runtime IDs are created.</small><button id="vmDeleteStamp" disabled>Delete selected custom group</button></div><h3>Tile inspector</h3><div class="mapToolbar"><label>X<input id="vmX" type="number" min="0" style="width:80px"></label><label>Y<input id="vmY" type="number" min="0" style="width:80px"></label><button id="vmInspect">Inspect tile</button></div><div id="vmDetails">Tap a tile or enter coordinates.</div><pre id="vmTileEvents"></pre><details><summary id="vmEventSummary">Location events</summary><div id="vmEventList"></div><pre id="vmEventDetail"></pre></details><details><summary>Layout, connections & diagnostics</summary><pre id="vmDiagnostics"></pre></details>`;\n$(\'advPanel\').after(panel);\nlet rows=[],map=null,scale=1,selected=null,request=0,listRequest=0,loadingList=false,loadedList=false,points=new Map(),gesture=null;\nlet atlas=null,baseCells=[],baseEffective=[],edits=new Map(),undo=[],redo=[],brush=null,mode=\'inspect\',palettePage=0,busy=false,ready=false;\nlet layer=\'tiles\',stamp=null,captureA=null,captureB=null,customStamps=[];try{let v=JSON.parse(localStorage.getItem(\'mazora-stamps-v1\')||\'[]\');if(Array.isArray(v))customStamps=v}catch(e){}\nconst pairKey=()=>map?[map.layout.layout_version,map.layout.primary_tileset,map.layout.secondary_tileset].join(\'|\'):\'\';\nconst stampValid=t=>t&&typeof t.id===\'string\'&&typeof t.name===\'string\'&&Number.isInteger(t.w)&&Number.isInteger(t.h)&&t.w>0&&t.h>0&&t.w<=32&&t.h<=32&&Array.isArray(t.words)&&t.words.length===t.w*t.h&&t.words.every(v=>Number.isInteger(v)&&v>=0&&v<=65535&&(v&1023)!==1023&&map.palette.some(p=>p.id===(v&1023)&&p.paintable));\nfunction saveLibrary(next){try{localStorage.setItem(\'mazora-stamps-v1\',JSON.stringify(next));customStamps=next;return true}catch(e){status(\'Cannot save groups in this browser: \'+e.message);return false}}\nfunction stampThumb(t){let c=document.createElement(\'canvas\');c.width=t.w*16;c.height=t.h*16;let ctx=c.getContext(\'2d\');t.words.forEach((v,i)=>{let m=v&1023;ctx.drawImage(atlas,m%16*16,Math.floor(m/16)*16,16,16,i%t.w*16,Math.floor(i/t.w)*16,16,16)});return c}\nfunction renderStamps(){let q=$(\'vmStampSearch\').value.toLowerCase().trim(),items=map&&atlas?[...(map.stamps||[]),...customStamps.filter(t=>t&&t.pair===pairKey())].filter(stampValid):[];items=items.filter(t=>(t.name+\' \'+t.id).toLowerCase().includes(q));$(\'vmStampCount\').textContent=items.length+\' compatible groups · \'+(map?pairKey().split(\'|\').slice(1).join(\' + \'):\'load a map\');$(\'vmStampPalette\').replaceChildren(...items.map(t=>{let b=document.createElement(\'button\');b.append(stampThumb(t),document.createTextNode(t.name+\' · \'+t.w+\'×\'+t.h));b.title=t.id;b.setAttribute(\'aria-pressed\',String(stamp?.id===t.id));b.disabled=!ready||busy;b.onclick=()=>{stamp=t;setMode(\'stamp\');$(\'vmBrush\').replaceChildren(stampThumb(t),document.createTextNode(t.name+\' · tap upper-left destination\'));renderStamps()};return b}));$(\'vmDeleteStamp\').disabled=!ready||busy||!stamp||!stamp.id.startsWith(\'custom:\');}\nfunction cancelCapture(){captureA=captureB=null;$(\'vmCaptureForm\').hidden=true;$(\'vmCaptureHint\').textContent=\'\';}\nfunction setLayer(v){layer=v;cancelCapture();for(let [k,id] of [[\'tiles\',\'vmLayerTiles\'],[\'objects\',\'vmLayerObjects\'],[\'collision\',\'vmLayerCollision\'],[\'elevation\',\'vmLayerElevation\'],[\'events\',\'vmLayerEvents\']])$(id).setAttribute(\'aria-pressed\',String(k===v));$(\'vmModes\').hidden=v!==\'tiles\';$(\'vmEditPanel\').hidden=v!==\'tiles\';$(\'vmObjectPanel\').hidden=$(\'vmObjectTools\').hidden=v!==\'objects\';$(\'vmPhysics\').hidden=![\'collision\',\'elevation\'].includes(v);$(\'vmCollisionValue\').parentElement.hidden=v!==\'collision\';$(\'vmElevationValue\').parentElement.hidden=v!==\'elevation\';$(\'vmLayerHint\').textContent={tiles:\'Individual metatiles. Paint preserves physics.\',objects:\'Place complete groups or capture two corners of an existing object.\',collision:\'Paint stored collision values (0 clear, nonzero blocks).\',elevation:\'Paint stored elevation values (0–15); not graphical Z-order.\',events:\'Select an event on the map, or use the event library.\'}[v];$(\'vmBrush\').textContent=v===\'objects\'?\'Choose an object below or capture one.\':v===\'tiles\'?\'Choose a tile below.\':\'Choose a value, then tap map cells.\';$(\'vmCollision\').checked=v===\'collision\';$(\'vmElevation\').checked=v===\'elevation\';setMode([\'collision\',\'elevation\'].includes(v)?\'physics\':\'inspect\');renderStamps();draw();}\nfunction captureRect(){if(!captureA||!captureB)return null;let x=Math.min(captureA.x,captureB.x),y=Math.min(captureA.y,captureB.y),w=Math.abs(captureA.x-captureB.x)+1,h=Math.abs(captureA.y-captureB.y)+1;return {x,y,w,h}}\n\n$(\'vmViewport\').before($(\'vmModes\'));$(\'vmViewport\').before($(\'vmBrush\'));$(\'vmViewport\').after($(\'vmSaveTiles\').parentElement);$(\'vmSaveTiles\').parentElement.after($(\'vmEditStatus\'));\nconst editStyle=document.createElement(\'style\');editStyle.textContent=`#vmPalette{display:grid;grid-template-columns:repeat(auto-fill,minmax(57px,1fr));gap:4px;max-height:320px;overflow:auto;padding:3px}#vmPalette button{min-height:60px;padding:3px;margin:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font:12px monospace;background:#111e29}#vmPalette button[aria-pressed=true],#vmModes button[aria-pressed=true]{border:2px solid #a5e9c8;background:#235947}#vmPalette canvas,#vmBrush canvas{image-rendering:pixelated;width:32px;height:32px;vertical-align:middle}#vmBrush{display:flex;gap:8px;align-items:center}#vmEditStatus{color:#a5e9c8;white-space:pre-wrap}`;panel.append(editStyle);const groupStyle=document.createElement(\'style\');groupStyle.textContent=`#visualMapPanel [hidden]{display:none!important}#vmLayers button[aria-pressed=true],#vmStampPalette button[aria-pressed=true]{border:2px solid #a5e9c8;background:#235947}#vmStampPalette{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px;max-height:420px;overflow:auto}#vmStampPalette button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:85px;gap:6px;background:#111e29;font-size:13px}#vmStampPalette canvas,#vmBrush canvas{image-rendering:pixelated;object-fit:contain}#vmStampPalette canvas{width:auto;height:auto;max-width:110px;max-height:100px}#vmBrush canvas{width:auto;height:auto;max-width:96px;max-height:72px}.vmSwatch{width:12px;height:12px;border-radius:50%;display:inline-block;border:1px solid #111;flex-shrink:0}`;panel.append(groupStyle);\nfunction tileThumb(id){let c=document.createElement(\'canvas\');c.width=c.height=16;if(atlas)c.getContext(\'2d\').drawImage(atlas,id%16*16,Math.floor(id/16)*16,16,16,0,0,16,16);return c}\nfunction setMode(v){mode=v;for(let [k,id] of [[\'inspect\',\'vmModeInspect\'],[\'paint\',\'vmModePaint\'],[\'pick\',\'vmModePick\']])$(id).setAttribute(\'aria-pressed\',String(mode===k));vp.style.cursor=[\'paint\',\'stamp\',\'physics\',\'capture\'].includes(mode)?\'crosshair\':[\'pick\',\'physicsPick\'].includes(mode)?\'copy\':\'grab\';}\nfunction selectBrush(id){if(!ready||busy)return false;let t=map?.palette.find(v=>v.id===id&&v.paintable);if(!t)return false;brush=id;$(\'vmBrush\').replaceChildren(tileThumb(id),document.createTextNode(\'Selected #\'+id+\' · \'+(t.behavior_name||\'behavior \'+t.behavior)));setMode(\'paint\');renderPalette();return true;}\nfunction renderPalette(){let q=$(\'vmTileSearch\').value.trim().toLowerCase(),bank=$(\'vmTileBank\').value;let used=new Set(map?.effective||[]),numeric=/^(?:[0-9]+|0x[0-9a-f]+)$/.test(q);let items=(map?.palette||[]).filter(t=>(!bank||bank===\'used\'&&used.has(t.id)||bank===t.bank)&&(!q||(numeric?t.id===Number(q):((t.behavior_name||\'\')+\' \'+t.bank).toLowerCase().includes(q))));let pages=Math.max(1,Math.ceil(items.length/96));palettePage=Math.max(0,Math.min(pages-1,palettePage));$(\'vmPaletteCount\').textContent=items.length+\' tiles · \'+(palettePage+1)+\'/\'+pages;$(\'vmPrevTiles\').disabled=palettePage===0;$(\'vmNextTiles\').disabled=palettePage+1>=pages;$(\'vmPalette\').replaceChildren(...items.slice(palettePage*96,(palettePage+1)*96).map(t=>{let b=document.createElement(\'button\');b.append(tileThumb(t.id),document.createTextNode(\'#\'+t.id));b.title=(t.behavior_name||\'Behavior \'+t.behavior)+(t.paintable?\'\':\' (unresolved graphics)\');b.disabled=!ready||busy||!t.paintable;b.setAttribute(\'aria-pressed\',String(brush===t.id));b.onclick=()=>selectBrush(t.id);return b}));}\nfunction editState(){let count=edits.size;if(count)mark(\'map tiles\');else clear(\'map tiles\');$(\'vmEditStatus\').textContent=count?count+\' unsaved tile\'+(count===1?\'\':\'s\')+\' · \'+(map.shared.length>1?\'Shared layout · \':\'\')+\'graphics / physics draft.\':ready?\'No unsaved tile edits.\':\'Load a location.\';for(let id of [\'vmModeInspect\',\'vmModePaint\',\'vmModePick\',\'vmLayerTiles\',\'vmLayerObjects\',\'vmLayerCollision\',\'vmLayerElevation\',\'vmCapture\',\'vmStampPaint\',\'vmPhysicsPaint\',\'vmPhysicsPick\',\'vmSaveStamp\'])$(id).disabled=!ready||busy;$(\'vmUndoTile\').disabled=!ready||busy||!undo.length;$(\'vmRedoTile\').disabled=!ready||busy||!redo.length;$(\'vmDiscardTiles\').disabled=!ready||busy||!count;$(\'vmSaveTiles\').disabled=!ready||busy||!count;}\nfunction setCell(i,word){map.cells[i]=word;map.effective[i]=word===1023?baseEffective[i]:word&1023;if(word===baseCells[i])edits.delete(i);else edits.set(i,word);}\nfunction applyHistory(entry,forward){for(let e of entry)setCell(e.i,forward?e.after:e.before);let i=entry[0].i;inspect(i%map.width,Math.floor(i/map.width));editState();}\nfunction commitBatch(batch){if(!batch.length)return;undo.push(batch);redo=[];applyHistory(batch,true);}\nfunction actOnTile(x,y){if(!ready||busy||structBusy)return;inspect(x,y);if(insertMode){insertMapValue(x,y);return}if(layer===\'events\'){eventTap(x,y);return}let i=y*map.width+x,c=map.cells[i];if(mode===\'capture\'){if(!captureA||captureB){captureA={x,y};captureB=null;$(\'vmCaptureForm\').hidden=true;$(\'vmCaptureHint\').textContent=\'First corner (\'+x+\', \'+y+\'). Tap opposite corner.\';}else{captureB={x,y};let a=captureRect();$(\'vmCaptureHint\').textContent=\'Captured \'+a.w+\' × \'+a.h+\' tiles. Name this group.\';$(\'vmCaptureForm\').hidden=false;}draw();return}if(mode===\'pick\'){if(!selectBrush(map.effective[i]))status(\'This metatile cannot be painted.\');return}if(mode===\'physicsPick\'){if(c===1023){status(\'Protected border fallback.\');return}$(layer===\'collision\'?\'vmCollisionValue\':\'vmElevationValue\').value=String(layer===\'collision\'?(c>>10)&3:c>>12);setMode(\'physics\');return}if(![\'paint\',\'physics\',\'stamp\'].includes(mode))return;if(c===1023){status(\'Undefined border fallback: this cell is protected.\');return}if(mode===\'stamp\'){if(!stamp||!stampValid(stamp)){status(\'Choose a compatible object first.\');return}if(x+stamp.w>map.width||y+stamp.h>map.height){status(\'Object does not fit. Nothing changed.\');return}let batch=[];for(let j=0;j<stamp.words.length;j++){let k=(y+Math.floor(j/stamp.w))*map.width+x+j%stamp.w,old=map.cells[k],word=stamp.words[j];if(old===1023){status(\'Object overlaps a protected border cell. Nothing changed.\');return}let next=(word&1023)|($(\'vmCopyCollision\').checked?word&0x0C00:old&0x0C00)|($(\'vmCopyElevation\').checked?word&0xF000:old&0xF000);if(next!==old)batch.push({i:k,before:old,after:next})}let overlaps=map.events.filter(e=>!e.outside&&batch.some(b=>b.i===e.y*map.width+e.x));if(overlaps.length&&!confirm(\'Object overlaps \'+overlaps.length+\' existing event(s). Place anyway? Events will not move.\'))return;commitBatch(batch);status(stamp.name+\' placed at (\'+x+\', \'+y+\'). Undo removes the entire placement.\');return}let next=c;if(mode===\'physics\'){next=layer===\'collision\'?(c&0xF3FF)|(Number($(\'vmCollisionValue\').value)<<10):(c&0x0FFF)|(Number($(\'vmElevationValue\').value)<<12)}else{if(brush===null){status(\'Choose a palette tile first.\');return}next=(c&0xFC00)|brush}if(next!==c)commitBatch([{i,before:c,after:next}]);}\nfunction resetEdits(){edits.clear();undo=[];redo=[];brush=null;stamp=null;cancelCapture();setLayer(\'tiles\');editState();}\nfor(let [k,id] of [[\'tiles\',\'vmLayerTiles\'],[\'objects\',\'vmLayerObjects\'],[\'collision\',\'vmLayerCollision\'],[\'elevation\',\'vmLayerElevation\']])$(id).onclick=()=>setLayer(k);\n$(\'vmElevationValue\').replaceChildren(...Array.from({length:16},(_,i)=>opt(String(i),String(i))));$(\'vmElevationValue\').value=\'3\';$(\'vmPhysicsPaint\').onclick=()=>setMode(\'physics\');$(\'vmPhysicsPick\').onclick=()=>setMode(\'physicsPick\');$(\'vmCollisionValue\').onchange=$(\'vmElevationValue\').onchange=()=>setMode(\'physics\');\n$(\'vmStampSearch\').oninput=renderStamps;$(\'vmCapture\').onclick=()=>{cancelCapture();setMode(\'capture\');$(\'vmCaptureHint\').textContent=\'Tap upper-left corner, then opposite corner of your object.\';$(\'vmBrush\').textContent=\'Capture mode\';draw()};$(\'vmCancelStamp\').onclick=()=>{cancelCapture();setMode(\'inspect\');draw()};$(\'vmStampPaint\').onclick=()=>{cancelCapture();setMode(\'stamp\');draw()};$(\'vmSaveStamp\').onclick=()=>{let a=captureRect(),name=$(\'vmStampName\').value.trim();if(!ready||busy||!a||!name||name.length>80){status(\'Select both corners and enter a group name (1–80 characters).\');return}if(a.w>32||a.h>32){status(\'Maximum group size is 32 × 32.\');return}let words=[];for(let y=0;y<a.h;y++)for(let x=0;x<a.w;x++)words.push(map.cells[(a.y+y)*map.width+a.x+x]);let t={id:\'custom:\'+Date.now().toString(36)+\'-\'+Math.random().toString(36).slice(2,8),name,pair:pairKey(),w:a.w,h:a.h,words};if(!stampValid(t)){status(\'Group includes protected or unresolved tiles.\');return}if(!saveLibrary([...customStamps,t]))return;stamp=t;cancelCapture();$(\'vmStampName\').value=\'\';$(\'vmStampSearch\').value=\'\';setMode(\'stamp\');$(\'vmBrush\').replaceChildren(stampThumb(t),document.createTextNode(t.name+\' · tap upper-left destination\'));renderStamps();draw();status(\'Saved reusable group \'+name+\' (\'+t.id+\'). Graphics and physics only.\');};$(\'vmDeleteStamp\').onclick=()=>{if(stamp?.id.startsWith(\'custom:\')&&confirm(\'Delete this reusable group? Placed tiles are unchanged.\')){if(saveLibrary(customStamps.filter(t=>t.id!==stamp.id))){stamp=null;setMode(\'inspect\');$(\'vmBrush\').textContent=\'Choose a group.\';renderStamps()}}};\n$(\'vmModeInspect\').onclick=()=>setMode(\'inspect\');$(\'vmModePaint\').onclick=()=>setMode(\'paint\');$(\'vmModePick\').onclick=()=>setMode(\'pick\');$(\'vmTileSearch\').oninput=$(\'vmTileBank\').onchange=()=>{palettePage=0;renderPalette()};$(\'vmPrevTiles\').onclick=()=>{palettePage--;renderPalette()};$(\'vmNextTiles\').onclick=()=>{palettePage++;renderPalette()};$(\'vmUndoTile\').onclick=()=>{if(ready&&!busy&&undo.length){let entry=undo.pop();redo.push(entry);applyHistory(entry,false)}};$(\'vmRedoTile\').onclick=()=>{if(ready&&!busy&&redo.length){let entry=redo.pop();undo.push(entry);applyHistory(entry,true)}};\n$(\'vmDiscardTiles\').onclick=()=>{if(!ready||busy||!confirm(\'Discard all unsaved tile edits?\'))return;for(let i of edits.keys()){map.cells[i]=baseCells[i];map.effective[i]=baseEffective[i]}resetEdits();if(selected)inspect(selected.x,selected.y);else draw();renderPalette()};\n$(\'vmSaveTiles\').onclick=async()=>{if(!ready||busy||!edits.size)return;let shared=map.shared.length>1;if(shared&&!confirm(\'This layout is shared by \'+map.shared.length+\' locations. Save to ALL of them? Independent copies are not supported yet.\'))return;let overlap=map.events.filter(e=>!e.outside&&edits.has(e.y*map.width+e.x));let confirmEvents=false;if(overlap.length||shared){confirmEvents=confirm(\'These edits may affect existing NPCs, warps, triggers or interactions. Event positions and scripts will NOT change. Graphics and physics may change. Continue?\');if(!confirmEvents)return}busy=true;editState();renderPalette();try{let id=map.id,r=await api(\'/visual-map-save\',{id,revision:map.revision,edits:[...edits],full_cells:true,confirm_shared:shared,confirm_events:confirmEvents});let currentImage=document.createElement(\'canvas\');currentImage.width=map.width*16;currentImage.height=map.height*16;let c=currentImage.getContext(\'2d\');c.drawImage(im,0,0);for(let [i,word] of edits){let met=word&1023;if(met!==(baseCells[i]&1023))c.drawImage(atlas,met%16*16,Math.floor(met/16)*16,16,16,i%map.width*16,Math.floor(i/map.width)*16,16,16);}let png=currentImage.toDataURL(\'image/png\');map.revision=r.revision;baseCells=map.cells.slice();baseEffective=map.effective.slice();im.src=png;resetEdits();draw();try{await im.decode()}catch(e){status(\'Saved to source. Reload map to refresh image.\');ready=false;return}status(r.message);renderPalette()}catch(e){status(\'Save failed: \'+e.message)}finally{busy=false;editState();renderPalette();renderStamps()}};\n\nconst vp=$(\'vmViewport\'),surface=$(\'vmSurface\'),canvas=$(\'vmCanvas\'),im=$(\'vmImage\');\nconst kinds={object_events:[\'vmObjects\',\'#00bfff\',\'NPC\'],warp_events:[\'vmWarps\',\'#ffd200\',\'Warp\'],coord_events:[\'vmCoords\',\'#d278ff\',\'Trigger\'],bg_events:[\'vmBg\',\'#28ff8c\',\'Interaction\']};\nfor(let [id,color] of Object.values(kinds)){let label=$(id).parentElement,sw=document.createElement(\'span\');sw.className=\'vmSwatch\';sw.style.background=color;label.insertBefore(sw,$(id).nextSibling);label.style.borderColor=color;$(id).style.accentColor=color;}\nfunction status(s){$(\'vmStatus\').textContent=s}\nfunction filter(){let q=$(\'vmSearch\').value.toLowerCase().replace(/[^a-z0-9]/g,\'\'),region=$(\'vmRegion\').value,old=$(\'vmList\').value||map?.id;let matches=rows.filter(m=>(!region||m.region===region)&&(!$(\'vmRegistered\').checked||m.registered)&&(!q||(m.name+\' \'+m.id+\' \'+m.layout).toLowerCase().replace(/[^a-z0-9]/g,\'\').includes(q)));$(\'vmList\').replaceChildren(...matches.map(m=>opt(m.id,m.name+(m.registered?\'\':\' (unregistered)\'))));$(\'vmCount\').textContent=matches.length+\' matching locations\';$(\'vmList\').value=matches.some(m=>m.id===old)?old:\'\';}\nasync function loadList(){let token=++listRequest;loadingList=true;status(\'Loading map catalog…\');try{let data=await api(\'/visual-map-catalog\');if(token!==listRequest)return;rows=data;loadedList=true;let region=$(\'vmRegion\').value;$(\'vmRegion\').replaceChildren(opt(\'\',\'All regions\'),...[...new Set(rows.map(m=>m.region).filter(Boolean))].sort().map(v=>opt(v,v.replace(\'REGION_\',\'\'))));$(\'vmRegion\').value=region;filter();if(!map){let start=rows.find(m=>m.id===\'MAP_LITTLEROOT_TOWN\');if(start&&[...$(\'vmList\').options].some(o=>o.value===start.id)){$(\'vmList\').value=start.id;await loadMap(start.id)}else status(\'Select a location.\')}else status(\'Location catalog refreshed.\')}catch(e){if(token===listRequest)status(e.message)}finally{if(token===listRequest)loadingList=false}}\nfunction size(){if(!map)return;surface.style.width=map.width*16*scale+\'px\';surface.style.height=map.height*16*scale+\'px\';$(\'vmZoom\').textContent=Math.round(scale*100)+\'%\';}\nfunction zoom(next,cx=vp.clientWidth/2,cy=vp.clientHeight/2){if(!map)return;let old=scale,x=(vp.scrollLeft+cx)/old,y=(vp.scrollTop+cy)/old;scale=Math.max(.125,Math.min(10,next));size();vp.scrollLeft=x*scale-cx;vp.scrollTop=y*scale-cy;}\nfunction fit(){if(!map||!vp.clientWidth)return;scale=Math.max(.125,Math.min(4,vp.clientWidth/(map.width*16),vp.clientHeight/(map.height*16)));if(scale>=1)scale=Math.floor(scale);size();vp.scrollLeft=vp.scrollTop=0;}\nfunction draw(){if(!map)return;let ctx=canvas.getContext(\'2d\');ctx.clearRect(0,0,canvas.width,canvas.height);if(atlas)for(let [i,word] of edits){let met=word&1023;if(met!==(baseCells[i]&1023))ctx.drawImage(atlas,met%16*16,Math.floor(met/16)*16,16,16,i%map.width*16,Math.floor(i/map.width)*16,16,16);}let grid=$(\'vmGrid\').checked,col=$(\'vmCollision\').checked,el=$(\'vmElevation\').checked;for(let i=0;i<map.cells.length;i++){let c=map.cells[i],x=i%map.width*16,y=Math.floor(i/map.width)*16;if(col&&(c===1023||((c>>10)&3))){ctx.fillStyle=\'rgba(240,40,40,.35)\';ctx.fillRect(x,y,16,16)}if(el){let z=c>>12;ctx.fillStyle=\'hsla(\'+((z*47)%360)+\',75%,50%,.27)\';ctx.fillRect(x,y,16,16);ctx.font=\'8px monospace\';ctx.fillStyle=\'#fff\';ctx.fillText(String(z),x+2,y+9)}if(grid){ctx.strokeStyle=\'rgba(255,255,255,.38)\';ctx.lineWidth=.5;ctx.strokeRect(x+.25,y+.25,15.5,15.5)}}for(let e of map.events){let [id,color]=kinds[e.kind];if(e.outside||!$(id).checked)continue;ctx.fillStyle=color;ctx.strokeStyle=\'#111\';ctx.lineWidth=1;ctx.beginPath();ctx.arc(e.x*16+8,e.y*16+8,4,0,Math.PI*2);ctx.fill();ctx.stroke()}if(captureA&&layer===\'objects\'){let a=captureRect()||{x:captureA.x,y:captureA.y,w:1,h:1};ctx.fillStyle=\'rgba(55,200,190,.25)\';ctx.fillRect(a.x*16,a.y*16,a.w*16,a.h*16);ctx.strokeStyle=\'#53f5dd\';ctx.lineWidth=2;ctx.strokeRect(a.x*16+1,a.y*16+1,a.w*16-2,a.h*16-2)}if(selected){ctx.strokeStyle=\'#fff\';ctx.lineWidth=2;ctx.strokeRect(selected.x*16+1,selected.y*16+1,14,14);ctx.strokeStyle=\'#101821\';ctx.lineWidth=.6;ctx.strokeRect(selected.x*16+.5,selected.y*16+.5,15,15)}}\nfunction inspect(x,y,center=false){if(!map||!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=map.width||y>=map.height){status(\'Choose coordinates within the map.\');return}selected={x,y};$(\'vmX\').value=x;$(\'vmY\').value=y;let i=y*map.width+x,c=map.cells[i],met=map.effective[i],a=map.attrs[String(met)]||{},hex=n=>\'0x\'+n.toString(16).toUpperCase().padStart(4,\'0\');let pairs=[[\'Coordinates\',`(${x}, ${y})`],[\'Stored cell\',hex(c)],[\'Metatile ID\',String(met)+\' (\'+hex(met)+\')\'+(c===1023?\' • border fallback\':\'\')],[\'Tileset bank\',(a.bank||\'unknown\')+\' / \'+(a.index??\'unknown\')],[\'Collision\',c===1023?\'1 (undefined-cell fallback)\':String((c>>10)&3)],[\'Elevation\',String(c>>12)],[\'Behavior\',a.behavior==null?\'Unknown\':(a.behavior_name||\'Unnamed\')+\' (\'+a.behavior+\')\'],[\'Layer type\',a.layer==null?\'Unknown\':([\'Normal\',\'Covered\',\'Split\'][a.layer]||\'Other\')+\' (\'+a.layer+\')\']];$(\'vmDetails\').replaceChildren(...pairs.map(([k,v])=>{let box=document.createElement(\'div\'),label=document.createElement(\'small\'),val=document.createElement(\'strong\');label.textContent=k;val.textContent=v;box.append(label,val);return box}));let hits=map.events.filter(e=>e.x===x&&e.y===y);$(\'vmTileEvents\').textContent=hits.length?JSON.stringify(hits,null,2):\'No events at this tile.\';draw();if(center){vp.scrollLeft=(x+.5)*16*scale-vp.clientWidth/2;vp.scrollTop=(y+.5)*16*scale-vp.clientHeight/2;}}\nfunction showEvents(){let list=$(\'vmEventList\');list.replaceChildren(...map.events.map(e=>{let b=document.createElement(\'button\');b.textContent=kinds[e.kind][2]+\' • (\'+e.x+\', \'+e.y+\') • \'+(e.data.local_id||e.data.dest_map||e.data.script||e.data.graphics_id||\'#\'+(e.index+1))+(e.outside?\' • outside layout\':\'\');b.onclick=()=>{ $(\'vmEventDetail\').textContent=JSON.stringify(e,null,2);if(!e.outside)inspect(e.x,e.y,true)};return b}));$(\'vmEventSummary\').textContent=\'Location events (\'+map.events.length+\')\';$(\'vmEventDetail\').textContent=\'\';}\nasync function loadMap(id){if(!id)return;if(busy){$(\'vmList\').value=map?.id||\'\';return}if(edits.size&&!confirm(\'Discard unsaved map tile edits?\')){if(![...$(\'vmList\').options].some(o=>o.value===map.id)){$(\'vmSearch\').value=\'\';$(\'vmRegion\').value=\'\';$(\'vmRegistered\').checked=false;filter()}$(\'vmList\').value=map.id;return}let token=++request;ready=false;editState();status(\'Rendering \'+id+\'…\');$(\'vmReload\').disabled=true;try{let r=await api(\'/visual-map\',{id});if(token!==request)return;let url=\'data:image/png;base64,\'+r.png;let img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error(\'Map image could not be decoded\'));img.src=url});if(token!==request)return;let pal=new Image();await new Promise((resolve,reject)=>{pal.onload=resolve;pal.onerror=()=>reject(Error(\'Tile palette could not be decoded\'));pal.src=\'data:image/png;base64,\'+r.palette_png});if(token!==request)return;map=r;atlas=pal;baseCells=r.cells.slice();baseEffective=r.effective.slice();ready=true;resetEdits();palettePage=0;renderPalette();selected=null;im.src=url;canvas.width=r.width*16;canvas.height=r.height*16;$(\'vmTitle\').textContent=r.name;$(\'vmSummary\').textContent=r.width+\' × \'+r.height+\' tiles • \'+r.layout.layout_version.toUpperCase()+\' • \'+r.events.length+\' events\'+(r.shared.length>1?\' • shared by \'+r.shared.length+\' locations\':\'\');$(\'vmDetails\').textContent=\'Tap a tile or enter coordinates.\';$(\'vmTileEvents\').textContent=\'\';$(\'vmX\').max=r.width-1;$(\'vmY\').max=r.height-1;$(\'vmX\').value=$(\'vmY\').value=\'\';$(\'vmDiagnostics\').textContent=JSON.stringify({layout:r.layout,shared_by:r.shared,connections:r.connections,visible_reference_issues:r.issues,other_diagnostics:r.diagnostics,outside_events:r.events.filter(e=>e.outside)},null,2);showEvents();await loadEventData(r.id);if(token!==request)return;fit();draw();$(\'vmDownload\').disabled=$(\'vmAdventure\').disabled=false;status(\'Loaded. \'+(r.issues.length?r.issues.length+\' unresolved visible references. \':\'\')+(r.events.some(e=>e.outside)?\'Some events are outside the layout; see diagnostics.\':\'\'));}catch(e){if(token===request)status(\'Map load failed: \'+e.message+(map?\' (Previous map remains displayed.)\':\'\'))}finally{if(token===request){$(\'vmReload\').disabled=false;ready=!!map;editState();renderPalette();renderStamps()}}}\n$(\'vmSearch\').oninput=filter;$(\'vmRegion\').onchange=filter;$(\'vmRegistered\').onchange=filter;$(\'vmList\').onchange=()=>loadMap($(\'vmList\').value);$(\'vmReloadList\').onclick=loadList;$(\'vmReload\').onclick=()=>loadMap($(\'vmList\').value||map?.id);$(\'vmPlus\').onclick=()=>zoom(scale*1.5);$(\'vmMinus\').onclick=()=>zoom(scale/1.5);$(\'vmFit\').onclick=fit;for(let id of [\'vmGrid\',\'vmCollision\',\'vmElevation\',...Object.values(kinds).map(k=>k[0])])$(id).onchange=draw;$(\'vmInspect\').onclick=()=>{if($(\'vmX\').value!==\'\'&&$(\'vmY\').value!==\'\')inspect(Number($(\'vmX\').value),Number($(\'vmY\').value),true)};\n$(\'vmDownload\').onclick=()=>{if(!map)return;let a=document.createElement(\'a\');a.href=im.src;a.download=map.name+\'.png\';a.click()};\n$(\'vmAdventure\').onclick=async()=>{if(!map)return;let id=map.id;if(changed.has(\'adventure\')&&!confirm(\'An unsaved Adventure draft exists. Open the map without discarding the draft?\'))return;active=\'Adventure\';tabs();window.scrollTo(0,0);if(changed.has(\'adventure\'))return;try{if(!advRows.length)await $(\'advLoad\').onclick();$(\'advSearch\').value=\'\';advFilter();$(\'advList\').value=id;if($(\'advList\').value)await $(\'advList\').onchange();else $(\'advMsg\').textContent=\'Location not available in Adventure browser.\'}catch(e){$(\'advMsg\').textContent=e.message}};\nfunction mid(){let p=[...points.values()];return {x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2,d:Math.max(1,Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y))}}\nvp.addEventListener(\'pointerdown\',e=>{if(!map||e.button!==0)return;vp.setPointerCapture(e.pointerId);points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===1)gesture={x:e.clientX,y:e.clientY,left:vp.scrollLeft,top:vp.scrollTop,moved:false};else if(points.size===2){let m=mid(),r=vp.getBoundingClientRect();gesture={pinch:true,d:m.d,scale,x:(vp.scrollLeft+m.x-r.left)/scale,y:(vp.scrollTop+m.y-r.top)/scale,moved:true}}});\nvp.addEventListener(\'pointermove\',e=>{if(!points.has(e.pointerId)||!gesture)return;points.set(e.pointerId,{x:e.clientX,y:e.clientY});if(points.size===2&&gesture.pinch){let m=mid(),r=vp.getBoundingClientRect();scale=Math.max(.125,Math.min(10,gesture.scale*m.d/gesture.d));size();vp.scrollLeft=gesture.x*scale-(m.x-r.left);vp.scrollTop=gesture.y*scale-(m.y-r.top)}else if(points.size===1&&!gesture.pinch){let dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;if(Math.hypot(dx,dy)>6)gesture.moved=true;if(gesture.moved){vp.scrollLeft=gesture.left-dx;vp.scrollTop=gesture.top-dy}}});\nfunction endPointer(e,cancel){if(!points.has(e.pointerId))return;let tap=!cancel&&points.size===1&&gesture&&!gesture.moved&&!gesture.pinch;points.delete(e.pointerId);if(tap){let r=surface.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/(16*scale)),y=Math.floor((e.clientY-r.top)/(16*scale));if(x>=0&&y>=0&&x<map.width&&y<map.height)actOnTile(x,y)}if(points.size===1){let p=[...points.values()][0];gesture={x:p.x,y:p.y,left:vp.scrollLeft,top:vp.scrollTop,moved:true}}else if(!points.size)gesture=null;}\nvp.addEventListener(\'pointerup\',e=>endPointer(e,false));vp.addEventListener(\'pointercancel\',e=>endPointer(e,true));vp.addEventListener(\'lostpointercapture\',e=>endPointer(e,true));vp.addEventListener(\'wheel\',e=>{if(!map||!e.ctrlKey)return;e.preventDefault();let r=vp.getBoundingClientRect();zoom(scale*Math.exp(-e.deltaY*.01),e.clientX-r.left,e.clientY-r.top)},{passive:false});\n// One actual Adventure editor is reparented between the full view and map dock.\nlet scriptLoading=null;let eventData=null,eventOriginal=null,groupDraft={},groupOriginal={},eventSelection=null,eventMode=\'select\',insertMode=null,eventBusy=false,activeLocation=\'\',switchBusy=false,dockOpen=false,libraryOpen=true;\nconst clone=v=>JSON.parse(JSON.stringify(v));\nconst shared=document.createElement(\'section\');shared.id=\'sharedLocation\';shared.innerHTML=\'<h3>Active location <small id="activeLocationName"></small></h3><p id="sharedLocationMsg"></p>\';nav.after(shared);\nconst locationGrid=$(\'vmSearch\').closest(\'.grid\');shared.append(locationGrid,$(\'vmRegistered\').closest(\'label\'),$(\'vmList\'),$(\'vmCount\'),$(\'vmReloadList\'));$(\'vmList\').size=3;const browserWrap=document.createElement(\'details\');browserWrap.open=true;browserWrap.id=\'locationBrowser\';const bs=document.createElement(\'summary\');bs.textContent=\'Search / change location\';browserWrap.append(bs,locationGrid,$(\'vmRegistered\').closest(\'label\'),$(\'vmList\'),$(\'vmCount\'),$(\'vmReloadList\'));shared.append(browserWrap);\nfor(let id of [\'advSearch\',\'advList\',\'advLoad\',\'mapSearch\',\'mapRegion\',\'mapList\',\'mapCount\'])$(id).hidden=true;\nconst advBody=document.createElement(\'div\');advBody.id=\'sharedScriptEditor\';for(let child of [...adv.children])if(![\'advSearch\',\'advList\',\'advLoad\'].includes(child.id)&&![\'H2\',\'P\'].includes(child.tagName)||[\'advPath\',\'advMsg\'].includes(child.id))advBody.append(child);adv.append(advBody);\nconst workspace=document.createElement(\'div\');workspace.id=\'vmWorkspace\';const left=document.createElement(\'div\'),side=document.createElement(\'aside\');left.id=\'vmMapArea\';side.id=\'vmSide\';$(\'vmViewport\').before(workspace);workspace.append(left,side);left.append($(\'vmViewport\'),$(\'vmSaveTiles\').parentElement,$(\'vmEditStatus\'));side.append($(\'vmEditPanel\'),$(\'vmObjectPanel\'));\nconst ui=document.createElement(\'div\');ui.innerHTML=\'<div class="mapToolbar"><button id="vmToggleLibrary">Hide library</button><button id="vmToggleDock">Show script panel</button><button id="vmToggleCanvas">Full canvas</button></div>\';workspace.before(ui);\nconst dock=document.createElement(\'div\');dock.id=\'vmDock\';dock.hidden=true;dock.innerHTML=\'<div class="mapToolbar"><strong>Script control panel</strong><button id="vmDockClose">Close</button><button id="vmDockFull">Full Adventure</button></div><label>Panel height <input id="vmDockSize" type="range" min="180" max="650" value="300"></label><div class="mapToolbar"><button id="vmInsertXY">Insert coordinates</button><button id="vmInsertNPC">Insert NPC ID</button><button id="vmInsertGroup">Copy group members</button></div><p id="vmDockHint"></p><div id="vmDockBody"></div>\';workspace.after(dock);\nconst style=document.createElement(\'style\');style.textContent=`body{max-width:1440px}#sharedLocation{padding:12px;margin-bottom:12px}#sharedLocation h3{margin:0}#sharedLocation select{margin:3px 0}#sharedLocation[hidden],#vmSide[hidden],#vmDock[hidden],#advPanel [hidden],#worldPanel [hidden]{display:none!important}#vmWorkspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,31%);gap:12px;align-items:start}#vmWorkspace.noLibrary{grid-template-columns:minmax(0,1fr)}#vmMapArea,#vmSide{min-width:0}#vmSide{background:#14212d;border-radius:10px;padding:10px;max-height:clamp(300px,65vh,750px);overflow:auto;overscroll-behavior:contain}#vmSide h3{margin:5px 0}#vmSide .grid{grid-template-columns:1fr}#vmSide #vmStampPalette{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));max-height:unset}#vmSide #vmPalette{max-height:unset}#vmDock{background:#14212d;padding:12px;border-radius:10px;margin-top:12px}#vmDockBody{max-height:var(--dock-height,300px);overflow:auto;overscroll-behavior:contain}#vmDock #advText{min-height:180px!important;height:190px}#visualMapPanel.dockOpen #vmViewport{height:clamp(230px,36vh,440px)}#visualMapPanel.dockOpen #vmSide{max-height:clamp(270px,45vh,520px)}#vmDock input[type=range]{width:100%;height:24px}#vmEventEditor label{display:block;font-size:14px}#vmEventEditor input,#vmEventEditor select{width:100%;font-size:14px}#vmEventEditor button{font-size:14px}#vmEventEditor .eventChoice{display:block;width:100%;text-align:left;overflow-wrap:anywhere}#vmEventEditor .eventChoice[aria-pressed=true]{border:2px solid #a5e9c8}#vmEventEditor #vmEventChoices{max-height:200px;overflow:auto}#vmEventEditor #vmEventFields{display:grid;grid-template-columns:1fr;gap:4px}#vmEventEditor #vmEventFields label{margin:0}#vmEventEditor #vmEventFields input,#vmEventEditor #vmEventFields select{margin:2px 0}#visualMapPanel .mapToolbar button{font-size:14px}#vmViewport{height:clamp(280px,51vh,620px)}@media(max-width:650px){#vmWorkspace{grid-template-columns:minmax(0,1fr)}#vmSide{max-height:360px}}`;document.head.append(style);\nconst eb=document.createElement(\'button\');eb.id=\'vmLayerEvents\';eb.textContent=\'Events\';$(\'vmLayers\').append(eb);\nconst eventPanel=document.createElement(\'div\');eventPanel.id=\'vmEventEditor\';eventPanel.hidden=true;eventPanel.innerHTML=\'<h3>Event library</h3><input id="vmEventSearch" placeholder="Search NPCs, scripts, triggers"><div class="mapToolbar"><button id="vmNewNPC">+ NPC</button><button id="vmNewTrigger">+ Trigger</button><button id="vmNewWarp">+ Warp</button><button id="vmNewSign">+ Interaction</button></div><div id="vmEventChoices"></div><p id="vmEventHint">Select an event or add one.</p><div id="vmEventFields"></div><button id="vmMoveEvent">Move on map</button><button id="vmLinkedScript">Edit linked script</button><h3>NPC groups</h3><label>ID<input id="vmGroupID" type="number" min="1" max="999999" placeholder="12"></label><label>Name<input id="vmGroupName" placeholder="Forest guardians"></label><button id="vmAddGroup">Create / rename group</button><select id="vmGroupSelect"></select><button id="vmGroupMember">Toggle selected NPC membership</button><button id="vmGroupDelete">Delete group</button><p id="vmGroupMembers"></p><button id="vmEventSave">Save events & groups</button><button id="vmEventDiscard">Discard event draft</button><p id="vmEventStatus"></p><h3>Map connections</h3><div id="vmConnections"></div><input id="vmConnectionSearch" placeholder="Search destination map"><select id="vmConnectionTarget"></select><select id="vmConnectionDirection"><option>up</option><option>down</option><option>left</option><option>right</option></select><label>Edge offset<input id="vmConnectionOffset" type="number" value="0"></label><button id="vmConnect">Save reciprocal connection</button><p id="vmConnectionStatus"></p><small>New events append only. Existing IDs and special fields stay fixed. Groups are editor metadata, not engine commands.</small>\';side.append(eventPanel);\nconst oldLayer=setLayer;setLayer=function(v){oldLayer(v);eventPanel.hidden=v!==\'events\';if(v===\'events\'){eventMode=\'select\';renderEventEditor();for(let [id] of Object.values(kinds))$(id).checked=true;draw()}else eventMode=\'select\';};eb.onclick=()=>setLayer(\'events\');\nfunction layoutLibrary(){side.hidden=!libraryOpen;workspace.classList.toggle(\'noLibrary\',!libraryOpen);$(\'vmToggleLibrary\').textContent=libraryOpen?\'Hide library\':\'Show library\';}\n$(\'vmToggleLibrary\').onclick=()=>{libraryOpen=!libraryOpen;layoutLibrary()};$(\'vmToggleCanvas\').onclick=()=>{libraryOpen=false;dockOpen=false;layoutLibrary();syncDock()};\nfunction syncDock(){dock.hidden=!dockOpen||active!==\'Map\';if(dock.hidden)insertMode=null;panel.classList.toggle(\'dockOpen\',!dock.hidden);if(active===\'Map\'&&dockOpen){$(\'vmDockBody\').append(advBody);ensureScript()}else if(advBody.parentElement!==adv)adv.append(advBody);$(\'vmToggleDock\').textContent=dockOpen?\'Hide script panel\':\'Show script panel\';}\n$(\'vmToggleDock\').onclick=()=>{dockOpen=!dockOpen;syncDock()};$(\'vmDockClose\').onclick=()=>{dockOpen=false;insertMode=null;syncDock()};$(\'vmDockFull\').onclick=()=>{active=\'Adventure\';tabs();window.scrollTo(0,0)};$(\'vmDockSize\').oninput=()=>dock.style.setProperty(\'--dock-height\',$(\'vmDockSize\').value+\'px\');\nasync function ensureScript(){if(scriptLoading)return scriptLoading;let id=activeLocation||map?.id;if(!id||advBusy||advCurrent?.id===id)return;scriptLoading=loadSharedScript(id);try{return await scriptLoading}finally{scriptLoading=null}}\nasync function loadSharedScript(id){if(changed.has(\'adventure\'))return;advBusy=true;advEnable();try{let r=await api(\'/adventure\',{id});if((activeLocation||map?.id)!==id)return;advCurrent=r;$(\'advText\').value=r.script;advBackupOptions();$(\'advPath\').textContent=r.path;$(\'advInfo\').textContent=JSON.stringify({map:r.map,layouts:r.layouts},null,2);clear(\'adventure\');$(\'advMsg\').textContent=r.editable?\'Loaded shared script draft\':\'Not directly included; read-only\'}catch(e){advCurrent=null;$(\'advText\').value=\'\';$(\'advPath\').textContent=id;$(\'advMsg\').textContent=e.message}finally{advBusy=false;advEnable()}}\nfunction syncWorld(){if(!activeLocation||!mapRows||changed.has(\'map settings\'))return;if(mapCurrent?.id!==activeLocation){$(\'mapList\').value=activeLocation;if($(\'mapList\').value)showMap()}if(!changed.has(\'encounters\')&&encRows.length){$(\'encSearch\').value=activeLocation;filterEnc();if(encCurrent&&encCurrent.map!==activeLocation){renderEnc(null);filterEnc()}}}\nconst priorOpenWorld=openWorld;openWorld=async()=>{await priorOpenWorld();syncWorld()};\nconst originalTabs=tabs;tabs=function(){originalTabs();panel.style.display=active===\'Map\'?\'\':\'none\';shared.hidden=![\'Map\',\'Adventure\',\'World\'].includes(active);if(active!==\'Map\'){if([\'collision\',\'elevation\'].includes(layer))setLayer(\'tiles\');$(\'vmCollision\').checked=false;$(\'vmElevation\').checked=false;draw()}if(!shared.hidden&&!loadedList&&!loadingList)loadList();syncDock();if(active===\'Adventure\')ensureScript();if(active===\'World\')syncWorld();if(active===\'Map\'&&map){size();if(!vp.scrollWidth)fit()}};\nconst originalLoad=loadMap;loadMap=async function(id){if(!id||switchBusy)return;let switching=!!map&&id!==map.id;if((switching||id===map?.id)&&([\'map tiles\',\'map events\'].some(k=>changed.has(k))||switching&&[\'adventure\',\'map settings\',\'encounters\'].some(k=>changed.has(k)))){$(\'sharedLocationMsg\').textContent=\'Save or discard location drafts before switching or reloading.\';$(\'vmList\').value=map.id;return}if(busy||eventBusy||advBusy){$(\'sharedLocationMsg\').textContent=\'An editor is busy; try again.\';$(\'vmList\').value=map?.id||\'\';return}switchBusy=true;$(\'vmList\').disabled=true;try{await originalLoad(id);if(map?.id===id){activeLocation=id;$(\'activeLocationName\').textContent=map.name;$(\'locationBrowser\').open=false;$(\'sharedLocationMsg\').textContent=\'One location shared across Map, Adventure and World.\';if(active===\'Adventure\'||dockOpen)await ensureScript();if(active===\'World\')syncWorld()}}finally{switchBusy=false;$(\'vmList\').disabled=false;renderEventEditor()}};\n$(\'vmList\').onchange=()=>loadMap($(\'vmList\').value);$(\'vmReload\').onclick=()=>loadMap(map?.id);$(\'vmAdventure\').onclick=()=>{active=\'Adventure\';tabs();window.scrollTo(0,0)};\n// Keep context export current, including the unsaved map and event drafts.\nadvContext=function(){let currentMap=map?.id===advCurrent?.id?{id:map.id,width:map.width,height:map.height,layout:map.layout,packed_cells:map.cells,events:map.events,groups:groupDraft,connections:map.connections,unsaved_tile_edits:edits.size,unsaved_event_edits:changed.has(\'map events\')}:null;return \'MAZORA ADVENTURE CONTEXT\\nUse actual engine syntax. Preserve unrelated labels and events. Return a complete replacement scripts.inc. Packed cells: low 10 metatile bits, next 2 collision, high 4 elevation. Groups are Studio metadata, not engine commands. External dependencies may be incomplete.\\n\'+JSON.stringify({...advCurrent,draft:$(\'advText\').value,live_map:currentMap},null,2)};\nconst eventKeys=[\'object_events\',\'warp_events\',\'coord_events\',\'bg_events\'];const editFields={object_events:[\'x\',\'y\',\'elevation\',\'graphics_id\',\'movement_type\',\'movement_range_x\',\'movement_range_y\',\'script\',\'flag\'],warp_events:[\'x\',\'y\',\'elevation\',\'dest_map\',\'dest_warp_id\'],coord_events:[\'x\',\'y\',\'elevation\',\'var\',\'var_value\',\'script\',\'weather\'],bg_events:[\'x\',\'y\',\'elevation\',\'player_facing_dir\',\'script\']};\nasync function loadEventData(id){eventData=null;eventOriginal=null;groupDraft={};groupOriginal={};eventSelection=null;eventMode=\'select\';clear(\'map events\');try{let r=await api(\'/visual-events\',{id});if(map?.id!==id)return;eventData=r;eventOriginal=clone(r.events);groupOriginal=clone(r.groups);groupDraft=clone(r.groups);$(\'vmEventStatus\').textContent=\'Event data loaded.\';renderEventEditor()}catch(e){$(\'vmEventStatus\').textContent=\'Event data unavailable: \'+e.message;renderEventEditor()}}\nfunction eventChanged(){if(!eventData)return;let dirty=JSON.stringify(eventData.events)!==JSON.stringify(eventOriginal)||JSON.stringify(groupDraft)!==JSON.stringify(groupOriginal);if(dirty)mark(\'map events\');else clear(\'map events\');$(\'vmEventStatus\').textContent=dirty?\'Unsaved event/group draft.\':\'All event changes saved.\';map.events=eventKeys.flatMap(kind=>eventData.events[kind].map((data,index)=>({kind,index,x:data.x,y:data.y,outside:!(data.x>=0&&data.y>=0&&data.x<map.width&&data.y<map.height),data})));showEvents();draw();renderEventEditor()}\nfunction currentEvent(){return eventSelection&&eventData?.events[eventSelection.kind]?.[eventSelection.index]}\nfunction selectEvent(kind,index,center=false){eventSelection={kind,index};eventMode=\'select\';let e=currentEvent();if(e&&center)inspect(e.x,e.y,true);renderEventEditor()}\nfunction eventLabel(e,k,i){return kinds[k][2]+\' #\'+(i+1)+\' · \'+(e.local_id||e.graphics_id||e.script||e.dest_map||e.type||\'\')+\' (\'+e.x+\', \'+e.y+\')\'}\nfunction renderEventEditor(){if(!eventPanel)return;renderConnections();let list=$(\'vmEventChoices\'),fields=$(\'vmEventFields\'),e=currentEvent(),q=$(\'vmEventSearch\').value.toLowerCase();list.replaceChildren();fields.replaceChildren();if(eventData)for(let k of eventKeys)eventData.events[k].forEach((v,i)=>{let label=eventLabel(v,k,i);if(!label.toLowerCase().includes(q))return;let b=document.createElement(\'button\');b.className=\'eventChoice\';b.textContent=label;b.style.borderColor=kinds[k][1];b.setAttribute(\'aria-pressed\',String(eventSelection?.kind===k&&eventSelection.index===i));b.onclick=()=>selectEvent(k,i,true);list.append(b)});if(e){$(\'vmEventHint\').textContent=eventLabel(e,eventSelection.kind,eventSelection.index);for(let k of editFields[eventSelection.kind]){if(!(k in e))continue;let l=document.createElement(\'label\');l.textContent=k.replaceAll(\'_\',\' \');let opts=k===\'dest_map\'?eventData.destinations.map(d=>d.id):k===\'dest_warp_id\'&&/^\\d+$/.test(String(e[k]))?(e.dest_map===map.id?eventData.events.warp_events:eventData.destinations.find(d=>d.id===e.dest_map)?.warps||[]).map((v,i)=>String(i)):eventData.options[k],input=document.createElement(opts?\'select\':\'input\');input.id=\'vmEventField_\'+k;if(opts){input.replaceChildren(...[...new Set([String(e[k]),...opts])].map(x=>opt(x,x)));input.value=e[k]}else{input.value=e[k];if(typeof e[k]===\'number\'){input.type=\'number\';input.min=0;input.max=k===\'x\'?map.width-1:k===\'y\'?map.height-1:15}}input.disabled=eventBusy;input.onchange=()=>{if(eventBusy)return;let val=typeof e[k]===\'number\'?Number(input.value):input.value;if(typeof val===\'number\'&&(!Number.isInteger(val)||val<0||val>Number(input.max))){input.value=e[k];return}e[k]=val;if(k===\'dest_map\')e.dest_warp_id=\'0\';eventChanged()};l.append(input);fields.append(l)}}else $(\'vmEventHint\').textContent=\'Select an event or create one.\';let gsel=$(\'vmGroupSelect\'),old=gsel.value;gsel.replaceChildren(opt(\'\',\'Choose group\'),...Object.entries(groupDraft).map(([id,g])=>opt(id,id+\' · \'+g.name)));gsel.value=old;showGroup();for(let id of [\'vmNewWarp\',\'vmNewNPC\',\'vmNewTrigger\',\'vmNewSign\',\'vmAddGroup\',\'vmEventSave\',\'vmEventDiscard\'])$(id).disabled=!eventData||eventBusy||switchBusy;$(\'vmMoveEvent\').disabled=!e||eventBusy;$(\'vmLinkedScript\').disabled=!e?.script||e.script===\'0x0\'||eventBusy;$(\'vmEventSave\').disabled||=!changed.has(\'map events\');$(\'vmEventDiscard\').disabled||=!changed.has(\'map events\');}\n\nfunction renderConnections(){if(!eventData)return;let el=$(\'vmConnections\');el.textContent=(eventData.connections||[]).map(c=>c.direction+\' → \'+c.map+\' (offset \'+c.offset+\')\').join(\' | \')||\'No connections\';let sel=$(\'vmConnectionTarget\'),old=sel.value,q=$(\'vmConnectionSearch\').value.toLowerCase();sel.replaceChildren(opt(\'\',\'Choose destination\'),...eventData.destinations.filter(d=>d.id!==map.id&&(d.name+\' \'+d.id).toLowerCase().includes(q)).map(d=>opt(d.id,d.name)));sel.value=old;}\n$(\'vmConnectionSearch\').oninput=renderConnections;\n$(\'vmConnect\').onclick=async()=>{if(!eventData||eventBusy||changed.size){$(\'vmConnectionStatus\').textContent=\'Save all drafts first.\';return}let target=$(\'vmConnectionTarget\').value;if(!target||!confirm(\'Save connection on both maps?\'))return;eventBusy=true;try{let r=await api(\'/visual-connections\',{id:map.id,target,direction:$(\'vmConnectionDirection\').value,offset:Number($(\'vmConnectionOffset\').value),original:eventData.connections});eventData.connections=r.connections;map.connections=r.connections;renderConnections();$(\'vmConnectionStatus\').textContent=r.message}catch(e){$(\'vmConnectionStatus\').textContent=e.message}finally{eventBusy=false}};\nfunction showGroup(){let g=groupDraft[$(\'vmGroupSelect\').value];$(\'vmGroupMembers\').textContent=g?\'Members: \'+(g.members.map(i=>eventData?.events.object_events[i]?.local_id||\'NPC #\'+(i+1)).join(\', \')||\'none\'):\'No group selected\';$(\'vmGroupMember\').disabled=!g||eventSelection?.kind!==\'object_events\'||eventBusy;$(\'vmGroupDelete\').disabled=!g||eventBusy}\n$(\'vmEventSearch\').oninput=renderEventEditor;$(\'vmGroupSelect\').onchange=()=>{let id=$(\'vmGroupSelect\').value,g=groupDraft[id];if(g){$(\'vmGroupID\').value=id;$(\'vmGroupName\').value=g.name}showGroup()};\n$(\'vmAddGroup\').onclick=()=>{let id=$(\'vmGroupID\').value,name=$(\'vmGroupName\').value.trim();if(!/^[1-9][0-9]{0,5}$/.test(id)||!name||name.length>80){$(\'vmEventStatus\').textContent=\'Enter ID 1–999999 and a name (1–80 characters).\';return}groupDraft[id]={name,members:groupDraft[id]?.members||[]};eventChanged();$(\'vmGroupSelect\').value=id;showGroup()};\n$(\'vmGroupMember\').onclick=()=>{if(eventBusy)return;let g=groupDraft[$(\'vmGroupSelect\').value],i=eventSelection?.index;if(!g||eventSelection?.kind!==\'object_events\')return;g.members=g.members.includes(i)?g.members.filter(n=>n!==i):[...g.members,i];eventChanged()};$(\'vmGroupDelete\').onclick=()=>{if(confirm(\'Delete Studio group only? NPCs stay.\')){delete groupDraft[$(\'vmGroupSelect\').value];eventChanged()}};\nfunction newEvent(k){if(!eventData||eventBusy)return;eventMode=k;$(\'vmEventHint\').textContent=\'Tap a map tile to add \'+kinds[k][2]+\'.\';status(\'Tap a tile to add \'+kinds[k][2]+\'.\');}\n$(\'vmNewWarp\').onclick=()=>newEvent(\'warp_events\');$(\'vmNewNPC\').onclick=()=>newEvent(\'object_events\');$(\'vmNewTrigger\').onclick=()=>newEvent(\'coord_events\');$(\'vmNewSign\').onclick=()=>newEvent(\'bg_events\');$(\'vmMoveEvent\').onclick=()=>{eventMode=\'move\';$(\'vmEventHint\').textContent=\'Tap destination tile.\';status(\'Tap destination tile. Scripts may rely on the old position.\');};\nfunction eventTap(x,y){if(!eventData||eventBusy)return;if(eventMode===\'move\'&&currentEvent()){let e=currentEvent();e.x=x;e.y=y;eventMode=\'select\';eventChanged();return}if(eventKeys.includes(eventMode)){let k=eventMode,base={x,y,elevation:map.cells[y*map.width+x]>>12};let label=\'\';let e=k===\'warp_events\'?{...base,elevation:0,dest_map:\'\',dest_warp_id:\'0\'}:k===\'object_events\'?{...base,graphics_id:\'OBJ_EVENT_GFX_BOY_2\',movement_type:\'MOVEMENT_TYPE_FACE_DOWN\',movement_range_x:0,movement_range_y:0,trainer_type:\'TRAINER_TYPE_NONE\',trainer_sight_or_berry_tree_id:\'0\',script:\'0x0\',flag:\'0\'}:k===\'coord_events\'?{...base,type:\'trigger\',var:\'TRIGGER_RUN_IMMEDIATELY\',var_value:\'0\',script:label}: {...base,type:\'sign\',player_facing_dir:\'BG_EVENT_PLAYER_FACING_ANY\',script:label};let i=eventData.events[k].length;eventData.events[k].push(e);eventSelection={kind:k,index:i};eventMode=\'select\';eventChanged();return}let hits=map.events.filter(e=>e.x===x&&e.y===y);if(hits.length){let i=hits.findIndex(e=>e.kind===eventSelection?.kind&&e.index===eventSelection.index);let hit=hits[(i+1)%hits.length];selectEvent(hit.kind,hit.index)}else{eventSelection=null;renderEventEditor()}}\n$(\'vmEventSave\').onclick=async()=>{if(!eventData||eventBusy||!changed.has(\'map events\'))return;if(!confirm(\'Save events and groups? Existing script choreography may need adjustments. New script labels must already be saved.\'))return;eventBusy=true;renderEventEditor();try{let r=await api(\'/visual-events-save\',{id:map.id,original:eventOriginal,original_groups:groupOriginal,events:eventData.events,groups:groupDraft});eventOriginal=clone(r.events);groupOriginal=clone(r.groups);eventChanged();$(\'vmEventStatus\').textContent=r.message}catch(e){$(\'vmEventStatus\').textContent=e.message}finally{eventBusy=false;let msg=$(\'vmEventStatus\').textContent;renderEventEditor();$(\'vmEventStatus\').textContent=msg}};\n$(\'vmEventDiscard\').onclick=()=>{if(!confirm(\'Discard event and group draft?\'))return;eventData.events=clone(eventOriginal);groupDraft=clone(groupOriginal);eventSelection=null;eventChanged()};\n$(\'vmLinkedScript\').onclick=async()=>{let e=currentEvent();if(!e?.script)return;dockOpen=true;syncDock();await ensureScript();if(advCurrent?.id!==map.id)return;let label=e.script,source=$(\'advText\').value,match=new RegExp(\'^\'+label.replace(/[.*+?^${}()|[\\]\\\\]/g,\'\\\\$&\')+\':{1,2}\',\'m\').exec(source);if(match){$(\'advText\').focus();$(\'advText\').setSelectionRange(match.index,match.index+label.length);$(\'vmDockHint\').textContent=\'Selected label: \'+label;let lines=source.slice(0,match.index).split(\'\\n\').length;$(\'advText\').scrollTop=Math.max(0,(lines-3)*17)}else $(\'vmDockHint\').textContent=\'Label \'+label+\' is not defined in this local script. It may be external.\'};\nfunction insertMapValue(x,y){let mode=insertMode;insertMode=null;let t=$(\'advText\');if(advCurrent?.id!==map.id||!advCurrent.editable)return;let val=x+\', \'+y;if(mode===\'npc\'){let e=map.events.find(e=>e.kind===\'object_events\'&&e.x===x&&e.y===y);if(!e){$(\'vmDockHint\').textContent=\'No NPC at that tile.\';return}val=e.data.local_id||String(e.index+1)}let a=t.selectionStart,b=t.selectionEnd;t.setRangeText(val,a,b,\'end\');mark(\'adventure\');$(\'vmDockHint\').textContent=\'Inserted \'+val+\' at script cursor. Verify command syntax.\';}\n$(\'vmInsertXY\').onclick=()=>{insertMode=\'xy\';$(\'vmDockHint\').textContent=\'Tap destination tile. Painting temporarily paused.\'};$(\'vmInsertNPC\').onclick=()=>{insertMode=\'npc\';$(\'vmDockHint\').textContent=\'Tap an NPC marker. Painting temporarily paused.\'};$(\'vmInsertGroup\').onclick=async()=>{let id=$(\'vmGroupSelect\').value,g=groupDraft[id];if(!g){$(\'vmDockHint\').textContent=\'Select a group in the Events layer first.\';return}let text=g.members.map(i=>eventData.events.object_events[i].local_id||String(i+1)).join(\', \');try{await navigator.clipboard.writeText(text);$(\'vmDockHint\').textContent=\'Copied group members: \'+text}catch(e){$(\'vmDockHint\').textContent=\'Group members: \'+text}};\n// Re-enable event controls after initial async map load.\nconst oldEditState=editState;editState=function(){oldEditState();eb.disabled=!ready||busy;};\n\nconst structure=document.createElement(\'details\');structure.id=\'vmStructure\';structure.innerHTML=`<summary>Location tools · Create / resize</summary><p><small>Use the active Emerald / Hoenn map as a template. New maps get their own terrain, ID and empty script. Existing map coordinates stay fixed during resizing.</small></p><div class="grid"><label>Operation<select id="vmStructureMode"><option value="create">Create new location</option><option value="resize">Resize active location</option></select></label><label id="vmStructureNameWrap">Location name<input id="vmStructureName" maxlength="32" placeholder="Whispering Forest"></label><label>Width (tiles)<input id="vmStructureW" type="number" min="5" max="128" value="20"></label><label>Height (tiles)<input id="vmStructureH" type="number" min="5" max="128" value="20"></label></div><div class="mapToolbar"><button id="vmStructureUseSize">Use current size</button><button id="vmStructurePick">Use inspected tile as fill</button><button id="vmStructureAuto">Auto fill</button></div><p id="vmStructureFill"></p><label id="vmStructureCopyWrap"><input type="checkbox" id="vmStructureCopy"> Copy template terrain (no events or scripts)</label><p id="vmStructurePreview"></p><p><small>New locations inherit the template\'s tilesets, border, weather, music, map type and region section. Map-name popup is disabled until custom region names are supported. Resizing adds or crops the right/bottom edges; hard-coded script coordinates may need review.</small></p><button id="vmStructureApply">Create location</button><p id="vmStructureStatus" role="status"></p>`;panel.insertBefore(structure,$(\'vmStatus\'));let structFill=null,structMap=null,structBusy=false;\nfunction autoStructureFill(){if(!map)return null;let allowed=new Set(map.palette.filter(e=>e.paintable).map(e=>e.id)),freq=new Map();for(let c of map.cells){if(c!==1023&&((c>>10)&3)===0&&allowed.has(c&1023))freq.set(c,(freq.get(c)||0)+1)}return [...freq].sort((a,b)=>b[1]-a[1])[0]?.[0]??null}\nfunction structureRefresh(){if(!map)return;if(structMap!==map.id){structMap=map.id;structFill=null;$(\'vmStructureW\').value=Math.max(5,map.width);$(\'vmStructureH\').value=Math.max(5,map.height)}let resize=$(\'vmStructureMode\').value===\'resize\',w=Number($(\'vmStructureW\').value),h=Number($(\'vmStructureH\').value),fill=structFill??autoStructureFill(),valid=Number.isInteger(w)&&Number.isInteger(h)&&w>=5&&h>=5&&w<=128&&h<=128&&(w+15)*(h+14)<=10240;$(\'vmStructureNameWrap\').hidden=resize;$(\'vmStructureCopyWrap\').hidden=resize;$(\'vmStructureApply\').textContent=resize?\'Resize active map\':\'Create location\';$(\'vmStructureFill\').textContent=fill===null?\'No clear fill found. Inspect an ordinary tile and select it.\':`Fill: metatile ${fill&1023} · collision ${(fill>>10)&3} · elevation ${fill>>12} (${structFill===null?\'auto\':\'selected\'})`;$(\'vmStructurePreview\').textContent=valid?`${w} × ${h} · ${w*h} tiles · ${(w+15)*(h+14)} / 10240 padded engine cells`:\'Invalid dimensions for the engine buffer.\';$(\'vmStructureApply\').disabled=!ready||busy||structBusy||!valid||fill===null||map.layout.layout_version!==\'emerald\';}\nstructure.ontoggle=structureRefresh;for(let id of [\'vmStructureMode\',\'vmStructureW\',\'vmStructureH\'])$(id).oninput=structureRefresh;\n$(\'vmStructureUseSize\').onclick=()=>{if(map){$(\'vmStructureW\').value=map.width;$(\'vmStructureH\').value=map.height;structureRefresh()}};\n$(\'vmStructureAuto\').onclick=()=>{structFill=null;structureRefresh()};$(\'vmStructurePick\').onclick=()=>{if(!map||!selected){$(\'vmStructureStatus\').textContent=\'Inspect a tile on the map first.\';return}let c=map.cells[selected.y*map.width+selected.x];if(c===1023||!map.palette.some(e=>e.id===(c&1023)&&e.paintable)){$(\'vmStructureStatus\').textContent=\'Choose an ordinary paintable tile.\';return}structFill=c;$(\'vmStructureStatus\').textContent=\'Fill sampled.\';structureRefresh()};\n$(\'vmStructureApply\').onclick=async()=>{if(!ready||!map||structBusy||busy||eventBusy||advBusy||switchBusy||changed.size){$(\'vmStructureStatus\').textContent=\'Save or discard all drafts and wait for any running editor first.\';return}let resize=$(\'vmStructureMode\').value===\'resize\',w=Number($(\'vmStructureW\').value),h=Number($(\'vmStructureH\').value),name=$(\'vmStructureName\').value.trim(),fill=structFill??autoStructureFill();if(!resize&&!name){$(\'vmStructureStatus\').textContent=\'Enter a location name.\';return}if(!confirm(resize?`Resize ${map.name} from ${map.width} × ${map.height} to ${w} × ${h}? Right/bottom tiles may be cropped, and scripts and edge connections need review. A source backup will be created.`:`Create ${name} as a ${w} × ${h} map from this template? A source backup will be created.`))return;structBusy=true;structureRefresh();let saved=null;try{saved=await api(resize?\'/visual-resize\':\'/visual-create\',{id:map.id,revision:map.revision,width:w,height:h,name,fill,copy_terrain:$(\'vmStructureCopy\').checked,confirm:true});$(\'vmStructureStatus\').textContent=saved.message;mapRows=null;advCurrent=null;$(\'vmSearch\').value=\'\';$(\'vmRegion\').value=\'\';await loadList();$(\'vmList\').value=saved.id;await loadMap(saved.id);if(map?.id!==saved.id||!ready)throw Error(\'Saved, but map reload failed. Reload locations manually.\');$(\'vmStructureStatus\').textContent=saved.message;status(saved.message);structure.open=false}catch(e){$(\'vmStructureStatus\').textContent=(saved?\'Source saved. \':\'\')+e.message}finally{structBusy=false;structureRefresh()}};\nconst priorStructureLoad=loadMap;loadMap=async function(id){await priorStructureLoad(id);structureRefresh()};\n\nlet button=document.createElement(\'button\');button.textContent=\'Map\';button.onclick=()=>{active=\'Map\';tabs();window.scrollTo(0,0)};nav.insertBefore(button,[...nav.children].find(x=>x.textContent===\'Adventure\'));tabs();setLayer(\'tiles\');editState();renderPalette();\n})();\n\n</script>'
+
+def studio_map_revision(layout, raw):
+    return hashlib.sha256(json.dumps(layout,sort_keys=True).encode()+b'\0'+raw).hexdigest()
+
+def studio_map_save(d):
+    if state['status']=='building': raise ValueError('Wait until the ROM build finishes.')
+    matches=[(p,m) for p,m in map_sources() if m['id']==d.get('id')]
+    if len(matches)!=1: raise ValueError('Unknown or ambiguous location ID')
+    p,m=matches[0]; r=Renderer(ROOT)
+    try:
+        l=r.layouts[m['layout']]; path=(ROOT/l['blockdata_filepath']).resolve()
+        if not path.is_relative_to(ROOT.resolve()) or not path.is_file(): raise ValueError('Invalid layout source path')
+        raw=path.read_bytes(); cells=r.read_layout(l)
+        if d.get('revision')!=studio_map_revision(l,raw): raise ValueError('Layout changed on disk. Reload before editing; your draft is still available.')
+        shared_layouts={v['id'] for v in r.layouts.values() if (ROOT/v['blockdata_filepath']).resolve()==path}
+        shared=[v for _,v in map_sources() if v['layout'] in shared_layouts]
+        if (len(shared)>1 or len(shared_layouts)>1) and d.get('confirm_shared') is not True: raise ValueError('This layout is shared. Explicit confirmation required.')
+        edits=d.get('edits')
+        if not isinstance(edits,list) or not edits or len(edits)>len(cells): raise ValueError('Invalid tile edits')
+        r.render(p.parent.name,make_palette=True)
+        allowed={v['id'] for v in r.palette_entries if v['paintable']}
+        seen=set(); out=bytearray(raw)
+        for edit in edits:
+            if not isinstance(edit,list) or len(edit)!=2: raise ValueError('Invalid tile edit')
+            i,value=edit
+            if type(i) is not int or not 0<=i<len(cells) or i in seen or type(value) is not int: raise ValueError('Invalid coordinate or cell value')
+            old=cells[i]
+            if old==1023: raise ValueError('Undefined border fallback cells cannot be edited')
+            if d.get('full_cells') is True:
+                if not 0<=value<=65535 or (value&1023)==1023: raise ValueError('Invalid packed cell')
+                new=value
+            else:
+                if not 0<=value<=1022: raise ValueError('Invalid metatile')
+                new=(old&0xFC00)|value
+            if (new&1023)!=(old&1023) and (new&1023) not in allowed: raise ValueError('Unsupported metatile')
+            seen.add(i); struct.pack_into('<H',out,i*2,new)
+        affected=[]
+        for v in shared:
+            vl=r.layouts[v['layout']]
+            for kind in ('object_events','warp_events','coord_events','bg_events'):
+                for e in v.get(kind,[]) or []:
+                    x,y=e['x'],e['y']
+                    if 0<=x<vl['width'] and 0<=y<vl['height'] and y*vl['width']+x in seen: affected.append(v['id'])
+        if affected and d.get('confirm_events') is not True: raise ValueError('Edits overlap existing events. Explicit confirmation required.')
+        if bytes(out)!=raw: write_changes({path:bytes(out)})
+        return {'message':f'Saved {len(seen)} tile edits. Source backup created if changed.', 'revision':studio_map_revision(l,bytes(out))}
+    finally:
+        r.png_tiles.cache_clear(); r.tileset.cache_clear()
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self,body,ctype='application/json',code=200):
+        if not isinstance(body,bytes): body=json.dumps(body).encode()
+        self.send_response(code); self.send_header('Content-Type',ctype); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        try:
+            with LOCK:
+                if self.path=='/': return self.send(HTML.encode(),'text/html; charset=utf-8')
+                if urlsplit(self.path).path=='/sprite':
+                    q=parse_qs(urlsplit(self.path).query); a=assets(q['id'][0]); path=a[{'front':'frontPic','back':'backPic'}[q['side'][0]]][0]; return self.send(preview(path),'image/png')
+                if self.path=='/world-starters': return self.send(world_starters())
+                if self.path in ('/economy-items','/economy-shops'): return self.send(economy(self.path.split('-')[1]))
+                if self.path=='/trainers': return self.send(trainer_studio())
+                if self.path=='/encounters': return self.send(encounters())
+                if self.path=='/map-options': return self.send(map_settings())
+                if self.path=='/world-maps': return self.send(world_maps())
+                if self.path=='/visual-map-catalog': return self.send(studio_map_catalog())
+                if self.path=='/catalog': return self.send({'move':list(catalog('move')[2]),'ability':list(catalog('ability')[2]),'items':constants(ROOT/'include/constants/items.h','ITEM_'),'options':{f:content_options('move',f) for f in ['type','category','effect','target','battleAnimScript']}})
+                if self.path=='/data':
+                    t,a=choices(); return self.send({'species':[dict(id=k,**v[3]) for k,v in scan().items()],'types':t,'abilities':a})
+                if self.path=='/build-log':
+                    return self.send(BUILD_LOG.read_bytes() if BUILD_LOG.is_file() else b'No build log yet.',ctype='text/plain; charset=utf-8')
+                if self.path=='/status': return self.send(dict(state,download=state['status']=='success' and ROM.is_file()))
+                if self.path=='/rom' and state['status']=='success':
+                    self.send_response(200); self.send_header('Content-Type','application/octet-stream'); self.send_header('Content-Disposition','attachment; filename="mazora-studio.gba"'); self.send_header('Content-Length',str(ROM.stat().st_size)); self.end_headers();
+                    with ROM.open('rb') as f: shutil.copyfileobj(f,self.wfile)
+                    return
+                return self.send({'error':'Not found'},code=404)
+        except Exception as e: self.send({'error':str(e)},code=400)
+    def do_POST(self):
+        try:
+            if self.headers.get('Content-Type')!='application/json': raise ValueError('JSON required')
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<6000000: raise ValueError('Invalid request size')
+            d=json.loads(self.rfile.read(n))
+            with LOCK:
+                if self.path in ('/economy-items-save','/economy-shops-save'): return self.send(economy(self.path.split('-')[1],d,True))
+                if self.path in ('/adventure','/adventure-validate','/adventure-save','/adventure-backup'): return self.send(adventure(d,{'/adventure':'load','/adventure-validate':'validate','/adventure-save':'save','/adventure-backup':'backup'}[self.path]))
+                if self.path=='/visual-map': return self.send(studio_map_view(d))
+                if self.path=='/visual-map-save': return self.send(studio_map_save(d))
+                if self.path=='/visual-events': return self.send(studio_events(d))
+                if self.path in ('/visual-create','/visual-resize'): return self.send(studio_structure(d,'create' if self.path=='/visual-create' else 'resize'))
+                if self.path=='/visual-connections': return self.send(studio_connections(d))
+                if self.path=='/visual-events-save': return self.send(studio_events(d,True))
+                if self.path=='/trainer': return self.send(trainer_studio(d))
+                if self.path=='/trainer-save': return self.send(trainer_studio(d,True))
+                if self.path=='/encounters-save': return self.send(encounters(d,True))
+                if self.path=='/map-save': return self.send(map_settings(d))
+                if self.path=='/world-starters-save': return self.send(world_starters(d))
+                if self.path=='/content': return self.send(content(d))
+                if self.path=='/content-save': return self.send(content(d,True))
+                if self.path=='/detail': return self.send(detail(d))
+                if self.path=='/detail-save': return self.send(detail(d,True))
+                if self.path=='/icon-preview': return self.send(icon(d))
+                if self.path=='/icon-save': return self.send(icon(d,True))
+                if self.path=='/extra-save': return self.send(extra_assets(d,True))
+                if self.path=='/shiny-preview': return self.send(shiny(d))
+                if self.path=='/shiny-save': return self.send(shiny(d,True))
+                if self.path=='/graphics-preview': return self.send(graphics(d))
+                if self.path=='/graphics-save': return self.send(graphics(d,True))
+                if self.path=='/save': return self.send(save(d))
+                if self.path=='/build':
+                    if state['status']=='building': raise ValueError('Already building')
+                    state.update(status='building',log='',errors='',elapsed=0); threading.Thread(target=build,daemon=True).start(); return self.send({'ok':True})
+                return self.send({'error':'Not found'},code=404)
+        except Exception as e: self.send({'error':str(e)},code=400)
+if __name__=='__main__':
+    if not DATA.is_dir(): raise SystemExit('Put studio.py in the repository root.')
+    print('Mazora Studio v0.6.5 running on port 8000. Keep port visibility PRIVATE.',flush=True)
+    ThreadingHTTPServer(('0.0.0.0',8000),Handler).serve_forever()

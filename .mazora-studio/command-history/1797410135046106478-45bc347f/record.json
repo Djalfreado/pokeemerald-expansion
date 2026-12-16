@@ -1,0 +1,40 @@
+{
+  "id": "1797410135046106478-45bc347f",
+  "title": "Mazora Development Terminal (Wailing Forest prototype)",
+  "time": "2026-12-16T08:35:35Z",
+  "status": "applied",
+  "studio_version": "0.9.1",
+  "contract_version": 2,
+  "files": [
+    {
+      "path": "data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc",
+      "before": "c025834e3b909988907d7655c48f11e19fc557a19f1cc63a669f81d539bc1c7b",
+      "after": "408d11860bd7e0838b8ff572c78ddfd9b82e480f6ea5b25fad9e07e5bd42de11",
+      "bytes": 46906
+    }
+  ],
+  "operations": [
+    "source.replace"
+  ],
+  "command_document": {
+    "format": "mazora-command",
+    "version": 1,
+    "minimum_studio": "0.9.0",
+    "title": "Mazora Development Terminal (Wailing Forest prototype)",
+    "expected": {
+      "data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc": "c025834e3b909988907d7655c48f11e19fc557a19f1cc63a669f81d539bc1c7b"
+    },
+    "operations": [
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc",
+        "expected_sha256": "c025834e3b909988907d7655c48f11e19fc557a19f1cc63a669f81d539bc1c7b",
+        "attachment": "lab_test_terminal.inc"
+      }
+    ]
+  },
+  "attachment_hashes": {
+    "lab_test_terminal.inc": "408d11860bd7e0838b8ff572c78ddfd9b82e480f6ea5b25fad9e07e5bd42de11"
+  },
+  "advanced": true
+}

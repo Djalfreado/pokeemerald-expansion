@@ -1,0 +1,256 @@
+{
+  "id": "1797391867167033220-397752bb",
+  "title": "Brendan - low afro and darker skin (overworld)",
+  "time": "2026-12-16T03:31:07Z",
+  "status": "applied",
+  "files": [
+    {
+      "path": "graphics/object_events/palettes/brendan.pal",
+      "before": "407449b83a93ca4b05077c9f8fd017b975cbc9fa9ecb9b059bc9ddc92f5ab7e2",
+      "after": "0b7e48a84fc0ec3ca478491c9f287738af23f1dd4c925e933532a72ac949417f",
+      "bytes": 178
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/acro_bike.png",
+      "before": "a98ec5dbcc21fbcae1fbcb83420de67028eabe8f85717bd146fab6ca4169a245",
+      "after": "206af384364b4d3b465228932a8e8547fdb0d903cfcae6e3d81a0c7e5d6d287a",
+      "bytes": 2746
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/decorating.png",
+      "before": "cc7b792c65583ce9ff901056f8a8fb8495fb65d49f86a7ed07e589b2449f9ed4",
+      "after": "0903b69eb0cd6d38ef0be7a94b2573b9a80baa77f77df6e13b07fbe1ffc4bd12",
+      "bytes": 266
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/field_move.png",
+      "before": "ccebdb75af993fa51446843b96a43af1435894e314853ef227e3acbffacdb2de",
+      "after": "01a8dc924f56bfe84b9d5cc38a715cfba6a69ce6573d917b453761fd79a40417",
+      "bytes": 623
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/fishing.png",
+      "before": "8483ae7fdfe62c7ddc7c166f926d8cc5a07cf167d10cc65584be35ed68b0f191",
+      "after": "fb7193e9af7d00dcb4f99928a03a60cebb7070aebc2b39e5982108e7f9318017",
+      "bytes": 1589
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/mach_bike.png",
+      "before": "8eec0becaea834b8fc82f28613b770baefda40e2db69661876fe0e0c7a65409d",
+      "after": "dc5a9c1eb6e847f748f2e9d127e8c0111a8f33b761410833db4dc659304e0a1f",
+      "bytes": 981
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/running.png",
+      "before": "231bf06e0c45cd1eb14e2039bd63cbbfc735ff646c7e3b8986c22b423a7a6896",
+      "after": "e46c50459e9a26e7b346db6b8115292449ade373a7cdfd512eabec8bdea84995",
+      "bytes": 797
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/surfing.png",
+      "before": "96816922552b6ea5479abbf6dba0a44a255e7c3a4a3fa563c9f573a8dfa827a6",
+      "after": "a36a81cdab931322525c7539f366f53396fa83e3edc4ecf873df9336df046c64",
+      "bytes": 798
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/walking.png",
+      "before": "f33ec07a5fd17f4422455f8bc55cd3d3522fa65c3bf740ecbdc00da705eaa0d1",
+      "after": "112ad0c20b482f5cbad29b2dbacd3bee8217e30bc92e9229bbd095bf709eefe1",
+      "bytes": 857
+    },
+    {
+      "path": "graphics/object_events/pics/people/brendan/watering.png",
+      "before": "2d1a7ed94b86a2ce291e1df2dfc0ae00cb3b3a76e0a4c7e9d98053e1369f9955",
+      "after": "9f65f5117c42f3fe333e05a601f47dd6b5f7444ea9284355300c2b8b68b62e0c",
+      "bytes": 642
+    }
+  ],
+  "operations": [
+    "field.replace",
+    "field.replace",
+    "field.replace",
+    "field.replace",
+    "field.replace",
+    "field.replace",
+    "field.replace",
+    "field.replace",
+    "field.replace"
+  ],
+  "command_document": {
+    "format": "mazora-command",
+    "version": 1,
+    "title": "Brendan - low afro and darker skin (overworld)",
+    "expected": {
+      "graphics/object_events/pics/people/brendan/walking.png": "f33ec07a5fd17f4422455f8bc55cd3d3522fa65c3bf740ecbdc00da705eaa0d1",
+      "graphics/object_events/pics/people/brendan/running.png": "231bf06e0c45cd1eb14e2039bd63cbbfc735ff646c7e3b8986c22b423a7a6896",
+      "graphics/object_events/pics/people/brendan/mach_bike.png": "8eec0becaea834b8fc82f28613b770baefda40e2db69661876fe0e0c7a65409d",
+      "graphics/object_events/pics/people/brendan/acro_bike.png": "a98ec5dbcc21fbcae1fbcb83420de67028eabe8f85717bd146fab6ca4169a245",
+      "graphics/object_events/pics/people/brendan/surfing.png": "96816922552b6ea5479abbf6dba0a44a255e7c3a4a3fa563c9f573a8dfa827a6",
+      "graphics/object_events/pics/people/brendan/field_move.png": "ccebdb75af993fa51446843b96a43af1435894e314853ef227e3acbffacdb2de",
+      "graphics/object_events/pics/people/brendan/fishing.png": "8483ae7fdfe62c7ddc7c166f926d8cc5a07cf167d10cc65584be35ed68b0f191",
+      "graphics/object_events/pics/people/brendan/watering.png": "2d1a7ed94b86a2ce291e1df2dfc0ae00cb3b3a76e0a4c7e9d98053e1369f9955",
+      "graphics/object_events/pics/people/brendan/decorating.png": "cc7b792c65583ce9ff901056f8a8fb8495fb65d49f86a7ed07e589b2449f9ed4",
+      "graphics/object_events/palettes/brendan.pal": "407449b83a93ca4b05077c9f8fd017b975cbc9fa9ecb9b059bc9ddc92f5ab7e2"
+    },
+    "operations": [
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/walking.png",
+        "attachment": "walking_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices",
+        "colors": [
+          [
+            115,
+            197,
+            164
+          ],
+          [
+            189,
+            123,
+            82
+          ],
+          [
+            165,
+            99,
+            57
+          ],
+          [
+            123,
+            65,
+            41
+          ],
+          [
+            74,
+            41,
+            33
+          ],
+          [
+            57,
+            74,
+            123
+          ],
+          [
+            41,
+            57,
+            98
+          ],
+          [
+            24,
+            41,
+            82
+          ],
+          [
+            16,
+            32,
+            57
+          ],
+          [
+            222,
+            230,
+            238
+          ],
+          [
+            115,
+            205,
+            115
+          ],
+          [
+            74,
+            148,
+            82
+          ],
+          [
+            255,
+            98,
+            90
+          ],
+          [
+            197,
+            65,
+            65
+          ],
+          [
+            255,
+            255,
+            255
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "confirm_palette": true
+      },
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/running.png",
+        "attachment": "running_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices"
+      },
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/mach_bike.png",
+        "attachment": "mach_bike_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices"
+      },
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/acro_bike.png",
+        "attachment": "acro_bike_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices"
+      },
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/surfing.png",
+        "attachment": "surfing_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices"
+      },
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/field_move.png",
+        "attachment": "field_move_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices"
+      },
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/fishing.png",
+        "attachment": "fishing_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices"
+      },
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/watering.png",
+        "attachment": "watering_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices"
+      },
+      {
+        "op": "field.replace",
+        "id": "graphics/object_events/pics/people/brendan/decorating.png",
+        "attachment": "decorating_lowfro.png",
+        "palette": "graphics/object_events/palettes/brendan.pal",
+        "mode": "indices"
+      }
+    ]
+  },
+  "attachment_hashes": {
+    "walking_lowfro.png": "db6cbc64e4456bbeac18e138f3723d77804fe24c0eb33e47ca8904a0386b8cc3",
+    "running_lowfro.png": "1144932b135e7f6d3a1650856f9b7c219a3dd0caf8ab0e07357e24b3550ae64e",
+    "mach_bike_lowfro.png": "d8beb6d03283561cf23a2745277d0460f1b76700582f73c026e616dd19313fd4",
+    "acro_bike_lowfro.png": "e8efc04375d00af858b9514fcbe780728e61b02f0dfeb8f51b0330d256caa9b4",
+    "surfing_lowfro.png": "33f4b6679dacee4f01488a1c8f78b7732914e861ec45c67fd24ff906b6817d6f",
+    "field_move_lowfro.png": "17711cf6c6aad81b1fe79f6c7471c9c93144650e4108f3a45db33f250ed1bd14",
+    "fishing_lowfro.png": "20be40e759987d323e38edd986d637bd3acec428bfc2ad51955bb757303daef4",
+    "watering_lowfro.png": "d3d4d173ee6de034d5617dc5b71411c1f2ae288561af52e98e6724a29bafb9e6",
+    "decorating_lowfro.png": "dc7384da2c1ed6100d378f7191a5b383236aef9ecfa30805e899dc7f987bd887"
+  },
+  "advanced": false
+}

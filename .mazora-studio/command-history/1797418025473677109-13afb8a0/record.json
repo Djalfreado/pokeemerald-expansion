@@ -1,0 +1,35 @@
+{
+  "id": "1797418025473677109-13afb8a0",
+  "title": "Optimize map generator",
+  "time": "2026-12-16T10:47:05Z",
+  "status": "applied",
+  "studio_version": "0.9.2",
+  "contract_version": 2,
+  "files": [
+    {
+      "path": "tools/mapjson/mapjson.cpp",
+      "before": "d2af1730e2974c1abc787b7b90c10a249b53ebf24a08232c8d5205985bc4d518",
+      "after": "f75f87d97eed7ec78a062ae3fc354b9557b981599c4797caff1768695b5297b3",
+      "bytes": 39528
+    }
+  ],
+  "operations": [
+    "build.optimize_map_generator"
+  ],
+  "command_document": {
+    "format": "mazora-command",
+    "version": 1,
+    "minimum_studio": "0.9.2",
+    "title": "Optimize map generator",
+    "operations": [
+      {
+        "op": "build.optimize_map_generator",
+        "payload": {
+          "confirm": true
+        }
+      }
+    ]
+  },
+  "attachment_hashes": {},
+  "advanced": false
+}

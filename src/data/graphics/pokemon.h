@@ -9731,6 +9731,26 @@ const u32 gObjectEventPic_Substitute[] = INCGFX_COMP("graphics/pokemon/question_
 
 #if P_FAMILY_TREECKO
 #if !P_GBA_STYLE_SPECIES_GFX
+    const u32 gMonFrontPic_Mazora_REDEYE[] = INCGFX_U32("graphics/pokemon/mazora_redeye/anim_front.png", ".4bpp.smol");
+    const u16 gMonPalette_Mazora_REDEYE[] = INCGFX_U16("graphics/pokemon/mazora_redeye/normal.pal", ".gbapal");
+    const u32 gMonBackPic_Mazora_REDEYE[] = INCGFX_U32("graphics/pokemon/mazora_redeye/back.png", ".4bpp.smol");
+    const u16 gMonShinyPalette_Mazora_REDEYE[] = INCGFX_U16("graphics/pokemon/mazora_redeye/shiny.pal", ".gbapal");
+#else
+    const u32 gMonFrontPic_Mazora_REDEYE[] = INCGFX_U32("graphics/pokemon/mazora_redeye/anim_front_gba.png", ".4bpp.smol");
+    const u16 gMonPalette_Mazora_REDEYE[] = INCGFX_U16("graphics/pokemon/mazora_redeye/normal_gba.pal", ".gbapal");
+    const u32 gMonBackPic_Mazora_REDEYE[] = INCGFX_U32("graphics/pokemon/mazora_redeye/back_gba.png", ".4bpp.smol");
+    const u16 gMonShinyPalette_Mazora_REDEYE[] = INCGFX_U16("graphics/pokemon/mazora_redeye/shiny_gba.pal", ".gbapal");
+#endif //P_GBA_STYLE_SPECIES_GFX
+#if !P_GBA_STYLE_SPECIES_ICONS
+    const u8 gMonIcon_Mazora_REDEYE[] = INCGFX_U8("graphics/pokemon/mazora_redeye/icon.png", ".4bpp.rlfast");
+#else
+    const u8 gMonIcon_Mazora_REDEYE[] = INCGFX_U8("graphics/pokemon/mazora_redeye/icon_gba.png", ".4bpp.rlfast");
+#endif //P_GBA_STYLE_SPECIES_ICONS
+#if P_FOOTPRINTS
+    const u8 gMonFootprint_Mazora_REDEYE[] = INCGFX_U8("graphics/pokemon/mazora_redeye/footprint.png", ".1bpp");
+#endif //P_FOOTPRINTS
+
+#if !P_GBA_STYLE_SPECIES_GFX
     const u32 gMonFrontPic_Treecko[] = INCGFX_U32("graphics/pokemon/treecko/anim_front.png", ".4bpp.smol");
     const u16 gMonPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/normal.pal", ".gbapal");
     const u32 gMonBackPic_Treecko[] = INCGFX_U32("graphics/pokemon/treecko/back.png", ".4bpp.smol");

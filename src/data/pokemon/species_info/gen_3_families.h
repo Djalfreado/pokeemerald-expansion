@@ -4,26 +4,98 @@ const struct SpeciesInfo gSpeciesInfoGen3[] =
 #endif
 
 #if P_FAMILY_TREECKO
-    [SPECIES_TREECKO] =
+    [SPECIES_REDEYE] =
     {
-        .baseHP        = 40,
+        .baseHP        = 140,
         .baseAttack    = 45,
-        .baseDefense   = 35,
+        .baseDefense   = 70,
         .baseSpeed     = 70,
-        .baseSpAttack  = 65,
-        .baseSpDefense = 55,
-        .types = MON_TYPES(TYPE_GRASS),
+        .baseSpAttack  = 90,
+        .baseSpDefense = 100,
+        .types = MON_TYPES(TYPE_GRASS, TYPE_GHOST),
         .catchRate = 45,
         .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 62 : 65,
         .evYield_Speed = 1,
         .genderRatio = PERCENT_FEMALE(12.5),
         .eggCycles = 20,
         .friendship = STANDARD_FRIENDSHIP,
-        .growthRate = GROWTH_MEDIUM_SLOW,
+        .growthRate = GROWTH_MEDIUM_FAST,
         .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
-        .abilities = { ABILITY_OVERGROW, ABILITY_NONE, ABILITY_UNBURDEN },
+        .abilities = {ABILITY_OBLIVIOUS, ABILITY_OPPORTUNIST, ABILITY_VITAL_SPIRIT},
         .bodyColor = BODY_COLOR_GREEN,
-        .speciesName = _("Treecko"),
+        .speciesName = _("Redeye2"),
+        .cryId = CRY_TREECKO,
+        .natDexNum = NATIONAL_DEX_REDEYE,
+        .categoryName = _("Wood Gecko"),
+        .height = 5,
+        .weight = 50,
+        .description = COMPOUND_STRING(
+            "It makes its nest in a giant tree in the\n"
+            "forest. It ferociously guards against\n"
+            "anything nearing its territory. It is said\n"
+            "to be the protector of the forest's trees."),
+        .pokemonScale = 541,
+        .pokemonOffset = 19,
+        .trainerScale = 256,
+        .trainerOffset = 0,
+        .frontPic = gMonFrontPic_Mazora_REDEYE,
+        .frontPicSize = MON_COORDS_SIZE(48, 48),
+        .frontPicYOffset = 8,
+        .frontAnimFrames = ANIM_FRAMES(
+            ANIMCMD_FRAME(0, 6),
+            ANIMCMD_FRAME(1, 15),
+            ANIMCMD_FRAME(0, 6),
+            ANIMCMD_FRAME(1, 15),
+            ANIMCMD_FRAME(0, 3),
+        ),
+        .frontAnimId = ANIM_V_SQUISH_AND_BOUNCE,
+        .backPic = gMonBackPic_Mazora_REDEYE,
+        .backPicSize = P_GBA_STYLE_SPECIES_GFX ? MON_COORDS_SIZE(64, 56) : MON_COORDS_SIZE(56, 48),
+        .backPicYOffset = P_GBA_STYLE_SPECIES_GFX ? 6 : 8,
+        .backAnimId = BACK_ANIM_CONCAVE_ARC_LARGE,
+        .palette = gMonPalette_Mazora_REDEYE,
+        .shinyPalette = gMonShinyPalette_Mazora_REDEYE,
+        .iconSprite = gMonIcon_Mazora_REDEYE,
+        .iconPalIndex = 1,
+        .pokemonJumpType = PKMN_JUMP_TYPE_FAST,
+        SHADOW(-3, 4, SHADOW_SIZE_S)
+        FOOTPRINT(Mazora_REDEYE)
+        OVERWORLD(
+            sPicTable_Treecko,
+            SIZE_32x32,
+            SHADOW_SIZE_M,
+            TRACKS_FOOT,
+            sAnimTable_Following,
+            gOverworldPalette_Treecko,
+            gShinyOverworldPalette_Treecko
+        )
+        .levelUpLearnset = (const struct LevelUpMove[]){ LEVEL_UP_MOVE(1, MOVE_POUND), LEVEL_UP_MOVE(1, MOVE_LEER), LEVEL_UP_MOVE(3, MOVE_ICE_PUNCH), LEVEL_UP_MOVE(6, MOVE_GUST), LEVEL_UP_MOVE(9, MOVE_MEGA_DRAIN), LEVEL_UP_MOVE(12, MOVE_DETECT), LEVEL_UP_MOVE(15, MOVE_QUICK_GUARD), LEVEL_UP_MOVE(18, MOVE_ASSURANCE), LEVEL_UP_MOVE(21, MOVE_GIGA_DRAIN), LEVEL_UP_MOVE(24, MOVE_SLAM), LEVEL_UP_MOVE(27, MOVE_DOUBLE_TEAM), LEVEL_UP_MOVE(30, MOVE_ENERGY_BALL), LEVEL_UP_MOVE(33, MOVE_SCREECH), LEVEL_UP_MOVE(36, MOVE_ENDEAVOR), LEVEL_UP_MOVE(39, MOVE_LEAF_STORM), LEVEL_UP_END },
+        .teachableLearnset = sTreeckoTeachableLearnset,
+        .eggMoveLearnset = sTreeckoEggMoveLearnset,
+
+        .evolutions = NULL,
+    },
+
+    [SPECIES_TREECKO] =
+    {
+        .baseHP        = 100,
+        .baseAttack    = 45,
+        .baseDefense   = 100,
+        .baseSpeed     = 70,
+        .baseSpAttack  = 90,
+        .baseSpDefense = 100,
+        .types = MON_TYPES(TYPE_GRASS, TYPE_GHOST),
+        .catchRate = 45,
+        .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 62 : 65,
+        .evYield_Speed = 1,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_FAST,
+        .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
+        .abilities = {ABILITY_OBLIVIOUS, ABILITY_OPPORTUNIST, ABILITY_VITAL_SPIRIT},
+        .bodyColor = BODY_COLOR_GREEN,
+        .speciesName = _("Redeye3"),
         .cryId = CRY_TREECKO,
         .natDexNum = NATIONAL_DEX_TREECKO,
         .categoryName = _("Wood Gecko"),
@@ -69,7 +141,7 @@ const struct SpeciesInfo gSpeciesInfoGen3[] =
             gOverworldPalette_Treecko,
             gShinyOverworldPalette_Treecko
         )
-        .levelUpLearnset = sTreeckoLevelUpLearnset,
+        .levelUpLearnset = (const struct LevelUpMove[]){ LEVEL_UP_MOVE(1, MOVE_POUND), LEVEL_UP_MOVE(1, MOVE_LEER), LEVEL_UP_MOVE(3, MOVE_ICE_PUNCH), LEVEL_UP_MOVE(6, MOVE_GUST), LEVEL_UP_MOVE(9, MOVE_MEGA_DRAIN), LEVEL_UP_MOVE(12, MOVE_DETECT), LEVEL_UP_MOVE(15, MOVE_QUICK_GUARD), LEVEL_UP_MOVE(18, MOVE_ASSURANCE), LEVEL_UP_MOVE(21, MOVE_GIGA_DRAIN), LEVEL_UP_MOVE(24, MOVE_SLAM), LEVEL_UP_MOVE(27, MOVE_DOUBLE_TEAM), LEVEL_UP_MOVE(30, MOVE_ENERGY_BALL), LEVEL_UP_MOVE(33, MOVE_SCREECH), LEVEL_UP_MOVE(36, MOVE_ENDEAVOR), LEVEL_UP_MOVE(39, MOVE_LEAF_STORM), LEVEL_UP_END },
         .teachableLearnset = sTreeckoTeachableLearnset,
         .eggMoveLearnset = sTreeckoEggMoveLearnset,
         .evolutions = EVOLUTION({EVO_LEVEL, 16, SPECIES_GROVYLE}),

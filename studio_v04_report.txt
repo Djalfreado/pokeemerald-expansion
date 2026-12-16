@@ -1,0 +1,4197 @@
+
+=== src/data/moves_info.h ===
+#include "battle_dynamax.h"
+#include "battle_anim_scripts.h"
+#include "constants/abilities.h"
+#include "constants/battle.h"
+#include "constants/battle_move_effects.h"
+#include "constants/battle_script_commands.h"
+#include "constants/battle_set_effect.h"
+#include "constants/battle_string_ids.h"
+#include "constants/hold_effects.h"
+#include "constants/moves.h"
+#include "constants/contest.h"
+#include "constants/pokemon.h"
+#include "move.h"
+
+// Gen 4+ Contest data comes from URPG's Contest MoveDex.
+
+#if B_BINDING_TURNS >= GEN_5
+    #define BINDING_TURNS "4 or 5"
+#else
+    #define BINDING_TURNS "2 to 5"
+#endif
+
+const u8 gNotDoneYetDescription[] = _(
+    "This move can't be used.\n"
+    "Its effect is in development.");
+
+const struct MoveInfo gMovesInfo[MOVES_COUNT_ALL] =
+{
+    [MOVE_NONE] =
+    {
+        .name = COMPOUND_STRING("-"),
+        .description = COMPOUND_STRING(""),
+        .effect = EFFECT_HIT,
+        .power = 0,
+        .type = TYPE_NORMAL,
+        .accuracy = 0,
+        .pp = 0,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_NONE,
+        .metronomeBanned = TRUE,
+        .mirrorMoveBanned = TRUE,
+        .sketchBanned = TRUE,
+        .assistBanned = TRUE,
+        .battleAnimScript = gBattleAnimMove_None,
+    },
+
+    [MOVE_POUND] =
+    {
+        .name = COMPOUND_STRING("Pound"),
+        .description = COMPOUND_STRING(
+            "Pounds the foe with\n"
+            "forelegs or tail."),
+        .effect = EFFECT_HIT,
+        .power = 40,
+        .type = TYPE_NORMAL,
+        .accuracy = 100,
+        .pp = 35,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .ignoresKingsRock = B_UPDATED_MOVE_FLAGS == GEN_4,
+        .contestEffect = CONTEST_EFFECT_HIGHLY_APPEALING,
+        .contestCategory = CONTEST_CATEGORY_TOUGH,
+        .contestComboStarterId = COMBO_STARTER_POUND,
+        .contestComboMoves = {0},
+        .battleAnimScript = gBattleAnimMove_Pound,
+    },
+
+    [MOVE_KARATE_CHOP] =
+    {
+        .name = COMPOUND_STRING("Karate Chop"),
+        .description = COMPOUND_STRING(
+            "A chopping attack with a\n"
+            "high critical-hit ratio."),
+        .effect = EFFECT_HIT,
+        .power = 50,
+        .type = B_UPDATED_MOVE_TYPES >= GEN_2 ? TYPE_FIGHTING : TYPE_NORMAL,
+        .accuracy = 100,
+        .criticalHitStage = B_UPDATED_MOVE_DATA >= GEN_3 ? 1 : 2,
+        .pp = 25,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_HIGHLY_APPEALING : CONTEST_EFFECT_AFFECTED_BY_PREV_APPEAL,
+        .contestCategory = CONTEST_CATEGORY_TOUGH,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {COMBO_STARTER_FOCUS_ENERGY},
+        .battleAnimScript = gBattleAnimMove_KarateChop,
+        .validApprenticeMove = TRUE,
+    },
+
+    [MOVE_DOUBLE_SLAP] =
+    {
+        .name = COMPOUND_STRING("Double Slap"),
+        .description = COMPOUND_STRING(
+            "Repeatedly slaps the foe\n"
+            "2 to 5 times."),
+        .effect = EFFECT_HIT,
+        .power = 15,
+        .type = TYPE_NORMAL,
+        .accuracy = 85,
+        .pp = 10,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .multiHit = TRUE,
+        .makesContact = TRUE,
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_QUALITY_DEPENDS_ON_TIMING : CONTEST_EFFECT_STARTLE_MON_WITH_JUDGES_ATTENTION,
+        .contestCategory = C_UPDATED_MOVE_CATEGORIES >= GEN_6 ? CONTEST_CATEGORY_CUTE : CONTEST_CATEGORY_TOUGH,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {COMBO_STARTER_POUND},
+        .battleAnimScript = gBattleAnimMove_DoubleSlap,
+        .validApprenticeMove = TRUE,
+    },
+
+    [MOVE_COMET_PUNCH] =
+    {
+        .name = COMPOUND_STRING("Comet Punch"),
+        .description = COMPOUND_STRING(
+            "Repeatedly punches the foe\n"
+            "2 to 5 times."),
+        .effect = EFFECT_HIT,
+        .power = 18,
+        .type = TYPE_NORMAL,
+        .accuracy = 85,
+        .pp = 15,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .multiHit = TRUE,
+        .makesContact = TRUE,
+        .punchingMove = TRUE,
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_QUALITY_DEPENDS_ON_TIMING : CONTEST_EFFECT_BETTER_IF_SAME_TYPE,
+        .contestCategory = CONTEST_CATEGORY_TOUGH,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {0},
+        .battleAnimScript = gBattleAnimMove_CometPunch,
+    },
+
+    [MOVE_MEGA_PUNCH] =
+    {
+        .name = COMPOUND_STRING("Mega Punch"),
+        .description = COMPOUND_STRING(
+            "A strong punch thrown with\n"
+            "incredible power."),
+        .effect = EFFECT_HIT,
+        .power = 80,
+        .type = TYPE_NORMAL,
+        .accuracy = 85,
+        .pp = 20,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .punchingMove = TRUE,
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_REPETITION_NOT_BORING : CONTEST_EFFECT_HIGHLY_APPEALING,
+        .contestCategory = CONTEST_CATEGORY_TOUGH,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {COMBO_STARTER_FOCUS_ENERGY, COMBO_STARTER_MIND_READER},
+        .battleAnimScript = gBattleAnimMove_MegaPunch,
+        .validApprenticeMove = TRUE,
+    },
+
+    [MOVE_PAY_DAY] =
+    {
+        .name = COMPOUND_STRING("Pay Day"),
+        .description = COMPOUND_STRING(
+            "Throws coins at the foe.\n"
+            "Money is recovered after."),
+        .effect = EFFECT_HIT,
+        .power = 40,
+        .type = TYPE_NORMAL,
+        .accuracy = 100,
+        .pp = 20,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .additionalEffects = ADDITIONAL_EFFECTS({
+            .moveEffect = MOVE_EFFECT_PAYDAY,
+        }),
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_EXCITE_AUDIENCE_IN_ANY_CONTEST : CONTEST_EFFECT_BETTER_WHEN_AUDIENCE_EXCITED,
+        .contestCategory = CONTEST_CATEGORY_SMART,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {0},
+        .battleAnimScript = gBattleAnimMove_PayDay,
+    },
+
+    [MOVE_FIRE_PUNCH] =
+    {
+        .name = COMPOUND_STRING("Fire Punch"),
+        .description = COMPOUND_STRING(
+            "A fiery punch that may burn\n"
+            "the foe."),
+        .effect = EFFECT_HIT,
+        .power = 75,
+        .type = TYPE_FIRE,
+        .accuracy = 100,
+        .pp = 15,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .punchingMove = TRUE,
+        .additionalEffects = ADDITIONAL_EFFECTS({
+            .moveEffect = MOVE_EFFECT_BURN,
+            .chance = 10,
+        }),
+        .contestEffect = CONTEST_EFFECT_HIGHLY_APPEALING,
+        .contestCategory = C_UPDATED_MOVE_CATEGORIES >= GEN_6 ? CONTEST_CATEGORY_COOL : CONTEST_CATEGORY_BEAUTY,
+        .contestComboStarterId = COMBO_STARTER_FIRE_PUNCH,
+        .contestComboMoves = {COMBO_STARTER_ICE_PUNCH, COMBO_STARTER_SUNNY_DAY, COMBO_STARTER_THUNDER_PUNCH},
+        .battleAnimScript = gBattleAnimMove_FirePunch,
+        .validApprenticeMove = TRUE,
+    },
+
+    [MOVE_ICE_PUNCH] =
+    {
+        .name = COMPOUND_STRING("Ice Punch"),
+        .description = COMPOUND_STRING(
+            "An icy punch that may\n"
+        #if B_USE_FROSTBITE
+            "leave the foe with frostbite."),
+        #else
+            "freeze the foe."),
+        #endif
+        .effect = EFFECT_HIT,
+        .power = 75,
+        .type = TYPE_ICE,
+        .accuracy = 100,
+        .pp = 15,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .punchingMove = TRUE,
+        .additionalEffects = ADDITIONAL_EFFECTS({
+            .moveEffect = MOVE_EFFECT_FREEZE_OR_FROSTBITE,
+            .chance = 10,
+        }),
+        .contestEffect = CONTEST_EFFECT_HIGHLY_APPEALING,
+        .contestCategory = CONTEST_CATEGORY_BEAUTY,
+        .contestComboStarterId = COMBO_STARTER_ICE_PUNCH,
+        .contestComboMoves = {COMBO_STARTER_FIRE_PUNCH, COMBO_STARTER_THUNDER_PUNCH},
+        .battleAnimScript = gBattleAnimMove_IcePunch,
+        .validApprenticeMove = TRUE,
+    },
+
+    [MOVE_THUNDER_PUNCH] =
+    {
+        .name = COMPOUND_STRING("Thunder Punch"),
+        .description = COMPOUND_STRING(
+            "An electrified punch that\n"
+            "may paralyze the foe."),
+        .effect = EFFECT_HIT,
+        .power = 75,
+        .type = TYPE_ELECTRIC,
+        .accuracy = 100,
+        .pp = 15,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .punchingMove = TRUE,
+        .additionalEffects = ADDITIONAL_EFFECTS({
+            .moveEffect = MOVE_EFFECT_PARALYSIS,
+            .chance = 10,
+        }),
+        .contestEffect = CONTEST_EFFECT_HIGHLY_APPEALING,
+        .contestCategory = CONTEST_CATEGORY_COOL,
+        .contestComboStarterId = COMBO_STARTER_THUNDER_PUNCH,
+        .contestComboMoves = {COMBO_STARTER_CHARGE, COMBO_STARTER_FIRE_PUNCH, COMBO_STARTER_ICE_PUNCH},
+        .battleAnimScript = gBattleAnimMove_ThunderPunch,
+        .validApprenticeMove = TRUE,
+    },
+
+    [MOVE_SCRATCH] =
+    {
+        .name = COMPOUND_STRING("Scratch"),
+        .description = COMPOUND_STRING(
+            "Scratches the foe with\n"
+            "sharp claws."),
+        .effect = EFFECT_HIT,
+        .power = 40,
+        .type = TYPE_NORMAL,
+        .accuracy = 100,
+        .pp = 35,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .contestEffect = CONTEST_EFFECT_HIGHLY_APPEALING,
+        .contestCategory = CONTEST_CATEGORY_TOUGH,
+        .contestComboStarterId = COMBO_STARTER_SCRATCH,
+        .contestComboMoves = {COMBO_STARTER_LEER},
+        .battleAnimScript = gBattleAnimMove_Scratch,
+    },
+
+    [MOVE_VISE_GRIP] =
+    {
+        .name = COMPOUND_STRING("Vise Grip"),
+        .description = COMPOUND_STRING(
+            "Grips the foe with large and\n"
+            "powerful pincers."),
+        .effect = EFFECT_HIT,
+        .power = 55,
+        .type = TYPE_NORMAL,
+        .accuracy = 100,
+        .pp = 30,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .contestEffect = CONTEST_EFFECT_HIGHLY_APPEALING,
+        .contestCategory = CONTEST_CATEGORY_TOUGH,
+        .contestComboStarterId = COMBO_STARTER_VICE_GRIP,
+        .contestComboMoves = {0},
+        .battleAnimScript = gBattleAnimMove_ViseGrip,
+    },
+
+    [MOVE_GUILLOTINE] =
+    {
+        .name = COMPOUND_STRING("Guillotine"),
+        .description = COMPOUND_STRING(
+            "A powerful pincer attack\n"
+            "that causes fainting."),
+        .effect = EFFECT_OHKO,
+        .power = 1,
+        .type = TYPE_NORMAL,
+        .accuracy = 30,
+        .pp = 5,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .contestEffect = CONTEST_EFFECT_BADLY_STARTLE_MONS_WITH_GOOD_APPEALS,
+        .contestCategory = CONTEST_CATEGORY_COOL,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {COMBO_STARTER_VICE_GRIP},
+        .battleAnimScript = gBattleAnimMove_Guillotine,
+        .validApprenticeMove = TRUE,
+    },
+
+    [MOVE_RAZOR_WIND] =
+    {
+        .name = COMPOUND_STRING("Razor Wind"),
+        .description = COMPOUND_STRING(
+        #if B_UPDATED_MOVE_DATA == GEN_3 || B_UPDATED_MOVE_DATA == GEN_1
+            "A 2-turn move that strikes\n"
+            "the foe on the 2nd turn."),
+        #else
+            "A 2-turn move with a\n"
+            "high critical-hit ratio."),
+        #endif
+        .effect = EFFECT_TWO_TURNS_ATTACK,
+        .power = 80,
+        .type = TYPE_NORMAL,
+        .accuracy = B_UPDATED_MOVE_DATA >= GEN_3 ? 100 : 75,
+    #if B_UPDATED_MOVE_DATA >= GEN_4
+        .criticalHitStage = 1,
+    #elif B_UPDATED_MOVE_DATA == GEN_2
+        .criticalHitStage = 2,
+    #else
+        .criticalHitStage = 0,
+    #endif
+        .pp = 10,
+        .target = TARGET_BOTH,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_SPECIAL,
+        .sleepTalkBanned = TRUE,
+        .instructBanned = TRUE,
+        .windMove = B_EXTRAPOLATED_MOVE_FLAGS,
+        .argument.twoTurnAttack = { .stringId = STRINGID_PKMNWHIPPEDWHIRLWIND },
+        .contestEffect = CONTEST_EFFECT_AFFECTED_BY_PREV_APPEAL,
+        .contestCategory = CONTEST_CATEGORY_COOL,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {0},
+        .battleAnimScript = gBattleAnimMove_RazorWind,
+    },
+
+    [MOVE_SWORDS_DANCE] =
+    {
+        .name = COMPOUND_STRING("Swords Dance"),
+        .description = COMPOUND_STRING(
+            "A fighting dance that\n"
+            "sharply raises Attack."),
+        .effect = EFFECT_STAT_CHANGE,
+        .power = 0,
+        .type = TYPE_NORMAL,
+        .accuracy = 0,
+        .pp = B_UPDATED_MOVE_DATA >= GEN_6 ? 20 : 30,
+        .target = TARGET_USER,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_STATUS,
+        .zMove = { .effect = Z_EFFECT_RESET_STATS },
+        .ignoresProtect = TRUE,
+        .mirrorMoveBanned = TRUE,
+        .danceMove = TRUE,
+        .snatchAffected = TRUE,
+        .contestEffect = CONTEST_EFFECT_IMPROVE_CONDITION_PREVENT_NERVOUSNESS,
+        .contestCategory = CONTEST_CATEGORY_BEAUTY,
+        .contestComboStarterId = COMBO_STARTER_SWORDS_DANCE,
+        .contestComboMoves = {0},
+        .additionalEffects = ADDITIONAL_EFFECTS({
+            .moveEffect = STAT_CHANGE_EFFECT_PLUS,
+            .attack = 2,
+        }),
+        .battleAnimScript = gBattleAnimMove_SwordsDance,
+        .validApprenticeMove = TRUE,
+    },
+
+    [MOVE_CUT] =
+    {
+        .name = COMPOUND_STRING("Cut"),
+        .description = COMPOUND_STRING(
+            "Cuts the foe with sharp\n"
+            "scythes, claws, etc."),
+        .effect = EFFECT_HIT,
+        .power = 50,
+        .type = TYPE_NORMAL,
+        .accuracy = 95,
+        .pp = 30,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .slicingMove = TRUE,
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_HIGHLY_APPEALING : CONTEST_EFFECT_BADLY_STARTLE_MONS_WITH_GOOD_APPEALS,
+        .contestCategory = CONTEST_CATEGORY_COOL,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {COMBO_STARTER_SWORDS_DANCE},
+        .battleAnimScript = gBattleAnimMove_Cut,
+    },
+
+    [MOVE_GUST] =
+    {
+        .name = COMPOUND_STRING("Gust"),
+        .description = COMPOUND_STRING(
+            "Strikes the foe with a gust\n"
+            "of wind whipped up by wings."),
+        .effect = EFFECT_HIT,
+        .power = 40,
+        .type = B_UPDATED_MOVE_TYPES >= GEN_2 ? TYPE_FLYING : TYPE_NORMAL,
+        .accuracy = 100,
+        .pp = 35,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_SPECIAL,
+        .ignoresKingsRock = (B_UPDATED_MOVE_FLAGS == GEN_4) || (B_UPDATED_MOVE_FLAGS < GEN_3),
+        .damagesAirborneDoubleDamage = B_UPDATED_MOVE_FLAGS >= GEN_2,
+        .windMove = TRUE,
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_STARTLE_PREV_MON : CONTEST_EFFECT_SCRAMBLE_NEXT_TURN_ORDER,
+        .contestCategory = CONTEST_CATEGORY_SMART,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {0},
+        .battleAnimScript = gBattleAnimMove_Gust,
+    },
+
+    [MOVE_WING_ATTACK] =
+    {
+        .name = COMPOUND_STRING("Wing Attack"),
+        .description = COMPOUND_STRING(
+            "Strikes the foe with wings\n"
+            "spread wide."),
+        .effect = EFFECT_HIT,
+        .power = B_UPDATED_MOVE_DATA >= GEN_2 ? 60 : 35,
+        .type = TYPE_FLYING,
+        .accuracy = 100,
+        .pp = 35,
+        .target = TARGET_SELECTED,
+        .priority = 0,
+        .category = DAMAGE_CATEGORY_PHYSICAL,
+        .makesContact = TRUE,
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFFECT_HIGHLY_APPEALING : CONTEST_EFFECT_BETTER_IF_SAME_TYPE,
+        .contestCategory = CONTEST_CATEGORY_COOL,
+        .contestComboStarterId = 0,
+        .contestComboMoves = {0},
+        .battleAnimScript = gBattleAnimMove_WingAttack,
+    },
+
+    [MOVE_WHIRLWIND] =
+    {
+        .name = COMPOUND_STRING("Whirlwind"),
+        .description = COMPOUND_STRING(
+            "Blows away the foe to switch\n"
+            "it out or end wild battles."),
+        .effect = EFFECT_ROAR,
+        .power = 0,
+        .type = TYPE_NORMAL,
+    #if B_UPDATED_MOVE_DATA >= GEN_6
+        .accuracy = 0,
+        .priority = -6,
+    #elif B_UPDATED_MOVE_DATA >= GEN_3
+        .accuracy = 100,
+        .priority = -6,
+    #elif B_UPDATED_MOVE_DATA == GEN_2
+        .accuracy = 100,
+        .priority = -1,
+    #else
+        .accuracy = 85,
+        .priority = 0,
+    #endif
+        .pp = 20,
+        .target = TARGET_SELECTED,
+        .category = DAMAGE_CATEGORY_STATUS,
+        .zMove = { .effect = Z_EFFECT_SPDEF_UP_1 },
+        .windMove = TRUE,
+        .ignoresProtect = B_UPDATED_MOVE_FLAGS >= GEN_6,
+        .ignoresSubstitute = TRUE,
+        .magicCoatAffected = B_UPDATED_MOVE_FLAGS >= GEN_5,
+        .copycatBanned = B_UPDATED_MOVE_FLAGS >= GEN_6,
+        .assistBanned = B_UPDATED_MOVE_FLAGS >= GEN_6,
+        .additionalEffects = ADDITIONAL_EFFECTS({
+            .moveEffect = MOVE_EFFECT_ROAR,
+        }),
+        .contestEffect = C_UPDATED_MOVE_EFFECTS >= GEN_6 ? CONTEST_EFF
+=== src/data/abilities.h ===
+const struct AbilityInfo gAbilitiesInfo[ABILITIES_COUNT] =
+{
+    [ABILITY_NONE] =
+    {
+        .name = _("-------"),
+        .description = COMPOUND_STRING("No Ability."),
+        .aiRating = 0,
+        .cantBeSwapped = TRUE,
+        .cantBeTraced = TRUE,
+    },
+
+    [ABILITY_STENCH] =
+    {
+        .name = _("Stench"),
+        .description = COMPOUND_STRING("Moves may cause flinching."),
+        .aiRating = 1,
+    },
+
+    [ABILITY_DRIZZLE] =
+    {
+        .name = _("Drizzle"),
+        .description = COMPOUND_STRING("Summons rain in battle."),
+        .aiRating = 9,
+    },
+
+    [ABILITY_SPEED_BOOST] =
+    {
+        .name = _("Speed Boost"),
+        .description = COMPOUND_STRING("Speed raises every turn."),
+        .aiRating = 9,
+    },
+
+    [ABILITY_BATTLE_ARMOR] =
+    {
+        .name = _("Battle Armor"),
+        .description = COMPOUND_STRING("Blocks critical hits."),
+        .aiRating = 2,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_STURDY] =
+    {
+        .name = _("Sturdy"),
+        .description = COMPOUND_STRING("Negates 1-hit KO attacks."),
+        .aiRating = 6,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_DAMP] =
+    {
+        .name = _("Damp"),
+        .description = COMPOUND_STRING("Prevents self-destruction."),
+        .aiRating = 2,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_LIMBER] =
+    {
+        .name = _("Limber"),
+        .description = COMPOUND_STRING("Prevents paralysis."),
+        .aiRating = 3,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_SAND_VEIL] =
+    {
+        .name = _("Sand Veil"),
+        .description = COMPOUND_STRING("Ups evasion in a sandstorm."),
+        .aiRating = 3,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_STATIC] =
+    {
+        .name = _("Static"),
+        .description = COMPOUND_STRING("May paralyze on contact."),
+        .aiRating = 4,
+    },
+
+    [ABILITY_VOLT_ABSORB] =
+    {
+        .name = _("Volt Absorb"),
+        .description = COMPOUND_STRING("Restores if hit by Electric."),
+        .aiRating = 7,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_WATER_ABSORB] =
+    {
+        .name = _("Water Absorb"),
+        .description = COMPOUND_STRING("Restores HP if hit by Water."),
+        .aiRating = 7,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_OBLIVIOUS] =
+    {
+        .name = _("Oblivious"),
+        .description = COMPOUND_STRING(
+        #if B_OBLIVIOUS_TAUNT >= GEN_6
+            "Blocks Attract and Taunt."),
+        #else
+            "Prevents attraction."),
+        #endif
+        .aiRating = 2,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_CLOUD_NINE] =
+    {
+        .name = _("Cloud Nine"),
+        .description = COMPOUND_STRING("Negates weather effects."),
+        .aiRating = 5,
+    },
+
+    [ABILITY_COMPOUND_EYES] =
+    {
+        .name = _("Compound Eyes"),
+        .description = COMPOUND_STRING("Boosts accuracy."),
+        .aiRating = 7,
+    },
+
+    [ABILITY_INSOMNIA] =
+    {
+        .name = _("Insomnia"),
+        .description = COMPOUND_STRING("Prevents sleep."),
+        .aiRating = 4,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_COLOR_CHANGE] =
+    {
+        .name = _("Color Change"),
+        .description = COMPOUND_STRING("Changes type to foe's move."),
+        .aiRating = 2,
+    },
+
+    [ABILITY_IMMUNITY] =
+    {
+        .name = _("Immunity"),
+        .description = COMPOUND_STRING("Prevents poisoning."),
+        .aiRating = 4,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_FLASH_FIRE] =
+    {
+        .name = _("Flash Fire"),
+        .description = COMPOUND_STRING("Powers up Fire if hit by it."),
+        .aiRating = 6,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_SHIELD_DUST] =
+    {
+        .name = _("Shield Dust"),
+        .description = COMPOUND_STRING("Blocks foes' added effects."),
+        .aiRating = 5,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_OWN_TEMPO] =
+    {
+        .name = _("Own Tempo"),
+        .description = COMPOUND_STRING("Prevents confusion."),
+        .aiRating = 3,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_SUCTION_CUPS] =
+    {
+        .name = _("Suction Cups"),
+        .description = COMPOUND_STRING("Can't be forced to switch."),
+        .aiRating = 2,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_INTIMIDATE] =
+    {
+        .name = _("Intimidate"),
+        .description = COMPOUND_STRING("Lowers foes' Atk on entry."),
+        .aiRating = 7,
+    },
+
+    [ABILITY_SHADOW_TAG] =
+    {
+        .name = _("Shadow Tag"),
+        .description = COMPOUND_STRING("Prevents the foes' escape."),
+        .aiRating = 10,
+    },
+
+    [ABILITY_ROUGH_SKIN] =
+    {
+        .name = _("Rough Skin"),
+        .description = COMPOUND_STRING("Damages foe on contact."),
+        .aiRating = 6,
+    },
+
+    [ABILITY_WONDER_GUARD] =
+    {
+        .name = _("Wonder Guard"),
+        .description = COMPOUND_STRING("Only “supereffective” hits."),
+        .aiRating = 10,
+        .cantBeCopied = TRUE,
+        .cantBeSwapped = TRUE,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_LEVITATE] =
+    {
+        .name = _("Levitate"),
+        .description = COMPOUND_STRING("Not hit by Ground attacks."),
+        .aiRating = 7,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_EFFECT_SPORE] =
+    {
+        .name = _("Effect Spore"),
+        .description = COMPOUND_STRING("Contact may psn/slp/par."),
+        .aiRating = 4,
+    },
+
+    [ABILITY_SYNCHRONIZE] =
+    {
+        .name = _("Synchronize"),
+        .description = COMPOUND_STRING("Passes on brn/par/psn."),
+        .aiRating = 4,
+    },
+
+    [ABILITY_CLEAR_BODY] =
+    {
+        .name = _("Clear Body"),
+        .description = COMPOUND_STRING("Stats can't be lowered."),
+        .aiRating = 4,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_NATURAL_CURE] =
+    {
+        .name = _("Natural Cure"),
+        .description = COMPOUND_STRING("Heals status upon switch."),
+        .aiRating = 7,
+    },
+
+    [ABILITY_LIGHTNING_ROD] =
+    {
+        .name = _("Lightning Rod"),
+        .description = COMPOUND_STRING(
+        #if B_REDIRECT_ABILITY_IMMUNITY >= GEN_4
+            "Draws Electr. to up Sp. Atk."),
+        #else
+            "Draws Electric moves."),
+        #endif
+        .aiRating = 7,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_SERENE_GRACE] =
+    {
+        .name = _("Serene Grace"),
+        .description = COMPOUND_STRING("Promotes added effects."),
+        .aiRating = 8,
+    },
+
+    [ABILITY_SWIFT_SWIM] =
+    {
+        .name = _("Swift Swim"),
+        .description = COMPOUND_STRING("Boosts Speed in rain."),
+        .aiRating = 6,
+    },
+
+    [ABILITY_CHLOROPHYLL] =
+    {
+        .name = _("Chlorophyll"),
+        .description = COMPOUND_STRING("Boosts Speed in sunlight."),
+        .aiRating = 6,
+    },
+
+    [ABILITY_ILLUMINATE] =
+    {
+        .name = _("Illuminate"),
+        .description =
+        #if B_ILLUMINATE_EFFECT >= GEN_9
+            COMPOUND_STRING("Accuracy can't be lowered."),
+        #else
+            COMPOUND_STRING("Encounter rate increases."),
+        #endif
+        .aiRating = 0,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_TRACE] =
+    {
+        .name = _("Trace"),
+        .description = COMPOUND_STRING("Copies a foe's Ability."),
+        .aiRating = 6,
+        .cantBeCopied = TRUE,
+        .cantBeTraced = TRUE, //B_UPDATED_ABILITY_DATA >= GEN_4
+    },
+
+    [ABILITY_HUGE_POWER] =
+    {
+        .name = _("Huge Power"),
+        .description = COMPOUND_STRING("Doubles Attack."),
+        .aiRating = 10,
+    },
+
+    [ABILITY_POISON_POINT] =
+    {
+        .name = _("Poison Point"),
+        .description = COMPOUND_STRING("May poison foe on contact."),
+        .aiRating = 4,
+    },
+
+    [ABILITY_INNER_FOCUS] =
+    {
+        .name = _("Inner Focus"),
+        .description = COMPOUND_STRING("Prevents flinching."),
+        .aiRating = 2,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_MAGMA_ARMOR] =
+    {
+        .name = _("Magma Armor"),
+        .description = COMPOUND_STRING(
+        #if B_USE_FROSTBITE
+            "Prevents frostbite."),
+        #else
+            "Prevents freezing."),
+        #endif
+        .aiRating = 1,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_WATER_VEIL] =
+    {
+        .name = _("Water Veil"),
+        .description = COMPOUND_STRING("Prevents burns."),
+        .aiRating = 4,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_MAGNET_PULL] =
+    {
+        .name = _("Magnet Pull"),
+        .description = COMPOUND_STRING("Traps Steel-type foes."),
+        .aiRating = 9,
+    },
+
+    [ABILITY_SOUNDPROOF] =
+    {
+        .name = _("Soundproof"),
+        .description = COMPOUND_STRING("Avoids sound-based moves."),
+        .aiRating = 4,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_RAIN_DISH] =
+    {
+        .name = _("Rain Dish"),
+        .description = COMPOUND_STRING("Slight HP recovery in rain."),
+        .aiRating = 3,
+    },
+
+    [ABILITY_SAND_STREAM] =
+    {
+        .name = _("Sand Stream"),
+        .description = COMPOUND_STRING("Summons a sandstorm."),
+        .aiRating = 9,
+    },
+
+    [ABILITY_PRESSURE] =
+    {
+        .name = _("Pressure"),
+        .description = COMPOUND_STRING("Raises foe's PP usage."),
+        .aiRating = 5,
+    },
+
+    [ABILITY_THICK_FAT] =
+    {
+        .name = _("Thick Fat"),
+        .description = COMPOUND_STRING("Halves Fire and Ice damage."),
+        .aiRating = 7,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_EARLY_BIRD] =
+    {
+        .name = _("Early Bird"),
+        .description = COMPOUND_STRING("Awakens twice as fast."),
+        .aiRating = 4,
+    },
+
+    [ABILITY_FLAME_BODY] =
+    {
+        .name = _("Flame Body"),
+        .description = COMPOUND_STRING("May burn foe on contact."),
+        .aiRating = 4,
+    },
+
+    [ABILITY_RUN_AWAY] =
+    {
+        .name = _("Run Away"),
+        .description = COMPOUND_STRING("Enables a sure getaway."),
+        .aiRating = 0,
+    },
+
+    [ABILITY_KEEN_EYE] =
+    {
+        .name = _("Keen Eye"),
+        .description = COMPOUND_STRING("Accuracy can't be lowered."),
+        .aiRating = 1,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_HYPER_CUTTER] =
+    {
+        .name = _("Hyper Cutter"),
+        .description = COMPOUND_STRING("Attack can't be lowered."),
+        .aiRating = 3,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_PICKUP] =
+    {
+        .name = _("Pickup"),
+        .description = COMPOUND_STRING("May pick up items."),
+        .aiRating = 1,
+    },
+
+    [ABILITY_TRUANT] =
+    {
+        .name = _("Truant"),
+        .description = COMPOUND_STRING("Moves only every two turns."),
+        .aiRating = -2,
+        .cantBeOverwritten = TRUE,
+    },
+
+    [ABILITY_HUSTLE] =
+    {
+        .name = _("Hustle"),
+        .description = COMPOUND_STRING("Trades accuracy for power."),
+        .aiRating = 7,
+    },
+
+    [ABILITY_CUTE_CHARM] =
+    {
+        .name = _("Cute Charm"),
+        .description = COMPOUND_STRING("May infatuate on contact."),
+        .aiRating = 2,
+    },
+
+    [ABILITY_PLUS] =
+    {
+        .name = _("Plus"),
+        .description =
+        #if B_PLUS_MINUS_INTERACTION >= GEN_5
+            COMPOUND_STRING("Ups Sp. Atk with Minus."),
+        #else
+            COMPOUND_STRING("Plus or Minus ups Sp. Atk."),
+        #endif
+        .aiRating = 0,
+    },
+
+    [ABILITY_MINUS] =
+    {
+        .name = _("Minus"),
+        .description =
+        #if B_PLUS_MINUS_INTERACTION >= GEN_5
+            COMPOUND_STRING("Ups Sp. Atk with Plus."),
+        #else
+            COMPOUND_STRING("Plus or Minus ups Sp. Atk."),
+        #endif
+        .aiRating = 0,
+    },
+
+    [ABILITY_FORECAST] =
+    {
+        .name = _("Forecast"),
+        .description = COMPOUND_STRING("Changes with the weather."),
+        .aiRating = 6,
+        .cantBeCopied = TRUE,
+        .cantBeTraced = B_UPDATED_ABILITY_DATA >= GEN_4,
+        .failsOnImposter = B_UPDATED_ABILITY_DATA >= GEN_5,
+    },
+
+    [ABILITY_STICKY_HOLD] =
+    {
+        .name = _("Sticky Hold"),
+        .description = COMPOUND_STRING("Held item can't be removed."),
+        .aiRating = 3,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_SHED_SKIN] =
+    {
+        .name = _("Shed Skin"),
+        .description = COMPOUND_STRING("May heal status problems."),
+        .aiRating = 7,
+    },
+
+    [ABILITY_GUTS] =
+    {
+        .name = _("Guts"),
+        .description = COMPOUND_STRING("Boosts Attack if statused."),
+        .aiRating = 6,
+    },
+
+    [ABILITY_MARVEL_SCALE] =
+    {
+        .name = _("Marvel Scale"),
+        .description = COMPOUND_STRING("Ups Defense if statused."),
+        .aiRating = 5,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_LIQUID_OOZE] =
+    {
+        .name = _("Liquid Ooze"),
+        .description = COMPOUND_STRING("Damages HP-draining foes."),
+        .aiRating = 3,
+    },
+
+    [ABILITY_OVERGROW] =
+    {
+        .name = _("Overgrow"),
+        .description = COMPOUND_STRING("Ups Grass moves at low HP."),
+        .aiRating = 5,
+    },
+
+    [ABILITY_BLAZE] =
+    {
+        .name = _("Blaze"),
+        .description = COMPOUND_STRING("Ups Fire moves at low HP."),
+        .aiRating = 5,
+    },
+
+    [ABILITY_TORRENT] =
+    {
+        .name = _("Torrent"),
+        .description = COMPOUND_STRING("Ups Water moves at low HP."),
+        .aiRating = 5,
+    },
+
+    [ABILITY_SWARM] =
+    {
+        .name = _("Swarm"),
+        .description = COMPOUND_STRING("Ups Bug moves at low HP."),
+        .aiRating = 5,
+    },
+
+    [ABILITY_ROCK_HEAD] =
+    {
+        .name = _("Rock Head"),
+        .description = COMPOUND_STRING("Prevents recoil damage."),
+        .aiRating = 5,
+    },
+
+    [ABILITY_DROUGHT] =
+    {
+        .name = _("Drought"),
+        .description = COMPOUND_STRING("Summons sunlight in battle."),
+        .aiRating = 9,
+    },
+
+    [ABILITY_ARENA_TRAP] =
+    {
+        .name = _("Arena Trap"),
+        .description = COMPOUND_STRING("Prevents foes from fleeing."),
+        .aiRating = 9,
+    },
+
+    [ABILITY_VITAL_SPIRIT] =
+    {
+        .name = _("Vital Spirit"),
+        .description = COMPOUND_STRING("Prevents sleep."),
+        .aiRating = 4,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_WHITE_SMOKE] =
+    {
+        .name = _("White Smoke"),
+        .description = COMPOUND_STRING("Stats can't be lowered."),
+        .aiRating = 4,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_PURE_POWER] =
+    {
+        .name = _("Pure Power"),
+        .description = COMPOUND_STRING("Doubles Attack."),
+        .aiRating = 10,
+    },
+
+    [ABILITY_SHELL_ARMOR] =
+    {
+        .name = _("Shell Armor"),
+        .description = COMPOUND_STRING("Blocks critical hits."),
+        .aiRating = 2,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_AIR_LOCK] =
+    {
+        .name = _("Air Lock"),
+        .description = COMPOUND_STRING("Negates weather effects."),
+        .aiRating = 5,
+    },
+
+    [ABILITY_TANGLED_FEET] =
+    {
+        .name = _("Tangled Feet"),
+        .description = COMPOUND_STRING("Boosts evasion if confused."),
+        .aiRating = 2,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_MOTOR_DRIVE] =
+    {
+        .name = _("Motor Drive"),
+        .description = COMPOUND_STRING("Ups Speed if hit by Electr."),
+        .aiRating = 6,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_RIVALRY] =
+    {
+        .name = _("Rivalry"),
+        .description = COMPOUND_STRING("Strong vs. opposite gender."),
+        .aiRating = 1,
+    },
+
+    [ABILITY_STEADFAST] =
+    {
+        .name = _("Steadfast"),
+        .description = COMPOUND_STRING("Flinching raises Speed."),
+        .aiRating = 2,
+    },
+
+    [ABILITY_SNOW_CLOAK] =
+    {
+        .name = _("Snow Cloak"),
+        .description = COMPOUND_STRING(
+        #if B_PREFERRED_ICE_WEATHER == B_ICE_WEATHER_HAIL
+            "Boosts evasion in hail."),
+        #elif B_PREFERRED_ICE_WEATHER == B_ICE_WEATHER_SNOW
+            "Boosts evasion in snow."),
+        #else
+            "Ups evasion in hail or snow."),
+        #endif
+        .aiRating = 3,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_GLUTTONY] =
+    {
+        .name = _("Gluttony"),
+        .description = COMPOUND_STRING("Eats Berries at half HP."),
+        .aiRating = 3,
+    },
+
+    [ABILITY_ANGER_POINT] =
+    {
+        .name = _("Anger Point"),
+        .description = COMPOUND_STRING("Maxes Attack when crit."),
+        .aiRating = 4,
+    },
+
+    [ABILITY_UNBURDEN] =
+    {
+        .name = _("Unburden"),
+        .description = COMPOUND_STRING("Item loss boosts Speed."),
+        .aiRating = 7,
+    },
+
+    [ABILITY_HEATPROOF] =
+    {
+        .name = _("Heatproof"),
+        .description = COMPOUND_STRING("Halves Fire-type damage."),
+        .aiRating = 5,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_SIMPLE] =
+    {
+        .name = _("Simple"),
+        .description = COMPOUND_STRING("Doubles stat changes."),
+        .aiRating = 8,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_DRY_SKIN] =
+    {
+        .name = _("Dry Skin"),
+        .description = COMPOUND_STRING("Heat hurts, Water restores."),
+        .aiRating = 6,
+        .breakable = TRUE,
+    },
+
+    [ABILITY_DOWNLOAD] =
+    {
+        .name = _("Download"),
+        .description = COMPOUND_STRING("Ups offense based on foe."),
+        .aiRating = 7,
+    },
+
+    [ABILITY_IRON_FIST] =
+    {
+        .name = _("Iron Fist"),
+        .description = COMPOUND_STRING("Powers up punching moves."),
+        .aiRating = 6,
+    },
+
+    [ABILITY_POISON_HEAL] =
+    {
+        .name = _("Poison Heal"),
+        .description = COMPOUND_STRING("Restores HP if poisoned."),
+        .aiRating = 8,
+    },
+
+    [ABILITY_ADAPTABILITY] =
+    {
+        .name = _("Adaptability"),
+        .description = COMPOUND_STRING("Powers up same-type moves."),
+        .aiRating = 8,
+    },
+
+    [ABILITY_SKILL_LINK] =
+    {
+        .name = _("Skill Link"),
+        .description = COMPOUND_STRING("Maxes multistrike hits."),
+        .aiRating = 7,
+    },
+
+    [ABILITY_HYDRATION] =
+    {
+        .name = _("Hydration"),
+        .description = COMPOUND_STRING("Cures status in rain."),
+        .aiRating = 4,
+    },
+
+    [ABILITY_SOLAR_POWER] =
+    {
+        .name = _("Solar Power"),
+        .description = COMPOUND_STRING("Sunlight boosts, but hurts."),
+        .aiRating = 3,
+    },
+
+    [ABILITY_QUIC
+=== src/data/pokemon/species_info/gen_3_families.h ===
+#ifdef __INTELLISENSE__
+const struct SpeciesInfo gSpeciesInfoGen3[] =
+{
+#endif
+
+#if P_FAMILY_TREECKO
+    [SPECIES_TREECKO] =
+    {
+        .baseHP        = 100,
+        .baseAttack    = 45,
+        .baseDefense   = 100,
+        .baseSpeed     = 70,
+        .baseSpAttack  = 90,
+        .baseSpDefense = 100,
+        .types = MON_TYPES(TYPE_GRASS, TYPE_GHOST),
+        .catchRate = 45,
+        .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 62 : 65,
+        .evYield_Speed = 1,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_FAST,
+        .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
+        .abilities = {ABILITY_OBLIVIOUS, ABILITY_OPPORTUNIST, ABILITY_VITAL_SPIRIT},
+        .bodyColor = BODY_COLOR_GREEN,
+        .speciesName = _("Redeye3"),
+        .cryId = CRY_TREECKO,
+        .natDexNum = NATIONAL_DEX_TREECKO,
+        .categoryName = _("Wood Gecko"),
+        .height = 5,
+        .weight = 50,
+        .description = COMPOUND_STRING(
+            "It makes its nest in a giant tree in the\n"
+            "forest. It ferociously guards against\n"
+            "anything nearing its territory. It is said\n"
+            "to be the protector of the forest's trees."),
+        .pokemonScale = 541,
+        .pokemonOffset = 19,
+        .trainerScale = 256,
+        .trainerOffset = 0,
+        .frontPic = gMonFrontPic_Treecko,
+        .frontPicSize = MON_COORDS_SIZE(48, 48),
+        .frontPicYOffset = 8,
+        .frontAnimFrames = ANIM_FRAMES(
+            ANIMCMD_FRAME(0, 6),
+            ANIMCMD_FRAME(1, 15),
+            ANIMCMD_FRAME(0, 6),
+            ANIMCMD_FRAME(1, 15),
+            ANIMCMD_FRAME(0, 3),
+        ),
+        .frontAnimId = ANIM_V_SQUISH_AND_BOUNCE,
+        .backPic = gMonBackPic_Treecko,
+        .backPicSize = P_GBA_STYLE_SPECIES_GFX ? MON_COORDS_SIZE(64, 56) : MON_COORDS_SIZE(56, 48),
+        .backPicYOffset = P_GBA_STYLE_SPECIES_GFX ? 6 : 8,
+        .backAnimId = BACK_ANIM_CONCAVE_ARC_LARGE,
+        .palette = gMonPalette_Treecko,
+        .shinyPalette = gMonShinyPalette_Treecko,
+        .iconSprite = gMonIcon_Treecko,
+        .iconPalIndex = 1,
+        .pokemonJumpType = PKMN_JUMP_TYPE_FAST,
+        SHADOW(-3, 4, SHADOW_SIZE_S)
+        FOOTPRINT(Treecko)
+        OVERWORLD(
+            sPicTable_Treecko,
+            SIZE_32x32,
+            SHADOW_SIZE_M,
+            TRACKS_FOOT,
+            sAnimTable_Following,
+            gOverworldPalette_Treecko,
+            gShinyOverworldPalette_Treecko
+        )
+        .levelUpLearnset = (const struct LevelUpMove[]){ LEVEL_UP_MOVE( 1, MOVE_POUND), LEVEL_UP_MOVE( 1, MOVE_LEER), LEVEL_UP_MOVE( 3, MOVE_LEAFAGE), LEVEL_UP_MOVE( 6, MOVE_GIGA_IMPACT), LEVEL_UP_MOVE( 9, MOVE_MEGA_DRAIN), LEVEL_UP_MOVE(12, MOVE_DETECT), LEVEL_UP_MOVE(15, MOVE_QUICK_GUARD), LEVEL_UP_MOVE(18, MOVE_ASSURANCE), LEVEL_UP_MOVE(21, MOVE_GIGA_DRAIN), LEVEL_UP_MOVE(24, MOVE_SLAM), LEVEL_UP_MOVE(27, MOVE_DOUBLE_TEAM), LEVEL_UP_MOVE(30, MOVE_ENERGY_BALL), LEVEL_UP_MOVE(33, MOVE_SCREECH), LEVEL_UP_MOVE(36, MOVE_ENDEAVOR), LEVEL_UP_MOVE(39, MOVE_LEAF_STORM), LEVEL_UP_END },
+        .teachableLearnset = sTreeckoTeachableLearnset,
+        .eggMoveLearnset = sTreeckoEggMoveLearnset,
+        .evolutions = EVOLUTION({EVO_LEVEL, 16, SPECIES_GROVYLE}),
+    },
+
+    [SPECIES_GROVYLE] =
+    {
+        .baseHP        = 50,
+        .baseAttack    = 65,
+        .baseDefense   = 45,
+        .baseSpeed     = 95,
+        .baseSpAttack  = 85,
+        .baseSpDefense = 65,
+        .types = MON_TYPES(TYPE_GRASS),
+        .catchRate = 45,
+        .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 142 : 141,
+        .evYield_Speed = 2,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_SLOW,
+        .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
+        .abilities = { ABILITY_OVERGROW, ABILITY_NONE, ABILITY_UNBURDEN },
+        .bodyColor = BODY_COLOR_GREEN,
+        .speciesName = _("Grovyle"),
+        .cryId = CRY_GROVYLE,
+        .natDexNum = NATIONAL_DEX_GROVYLE,
+        .categoryName = _("Wood Gecko"),
+        .height = 9,
+        .weight = 216,
+        .description = COMPOUND_STRING(
+            "Leaves grow out of this Pokémon's body.\n"
+            "They help obscure a Grovyle from the eyes\n"
+            "of its enemies while it is in a thickly\n"
+            "overgrown forest."),
+        .pokemonScale = 360,
+        .pokemonOffset = 5,
+        .trainerScale = 256,
+        .trainerOffset = 0,
+        .frontPic = gMonFrontPic_Grovyle,
+        .frontPicSize = MON_COORDS_SIZE(64, 56),
+        .frontPicYOffset = P_GBA_STYLE_SPECIES_GFX ? 4 : 5,
+        .frontAnimFrames = ANIM_FRAMES(
+            ANIMCMD_FRAME(0, 10),
+            ANIMCMD_FRAME(1, 18),
+            ANIMCMD_FRAME(0, 7),
+            ANIMCMD_FRAME(1, 12),
+            ANIMCMD_FRAME(0, 6),
+        ),
+        .frontAnimId = ANIM_V_STRETCH,
+        .backPic = gMonBackPic_Grovyle,
+        .backPicSize = P_GBA_STYLE_SPECIES_GFX ? MON_COORDS_SIZE(64, 48) : MON_COORDS_SIZE(64, 56),
+        .backPicYOffset = P_GBA_STYLE_SPECIES_GFX ? 8 : 7,
+        .backAnimId = BACK_ANIM_JOLT_RIGHT,
+        .palette = gMonPalette_Grovyle,
+        .shinyPalette = gMonShinyPalette_Grovyle,
+        .iconSprite = gMonIcon_Grovyle,
+        .iconPalIndex = P_GBA_STYLE_SPECIES_ICONS ? 0 : 1,
+        .pokemonJumpType = PKMN_JUMP_TYPE_NONE,
+        SHADOW(1, 7, SHADOW_SIZE_M)
+        FOOTPRINT(Grovyle)
+        OVERWORLD(
+            sPicTable_Grovyle,
+            SIZE_32x32,
+            SHADOW_SIZE_M,
+            TRACKS_FOOT,
+            sAnimTable_Following,
+            gOverworldPalette_Grovyle,
+            gShinyOverworldPalette_Grovyle
+        )
+        .levelUpLearnset = sGrovyleLevelUpLearnset,
+        .teachableLearnset = sGrovyleTeachableLearnset,
+        .evolutions = EVOLUTION({EVO_LEVEL, 36, SPECIES_SCEPTILE}),
+    },
+
+    [SPECIES_SCEPTILE] =
+    {
+        .baseHP        = 70,
+        .baseAttack    = 85,
+        .baseDefense   = 65,
+        .baseSpeed     = 120,
+        .baseSpAttack  = 105,
+        .baseSpDefense = 85,
+        .types = MON_TYPES(TYPE_GRASS),
+        .catchRate = 45,
+    #if P_UPDATED_EXP_YIELDS >= GEN_8
+        .expYield = 265,
+    #elif P_UPDATED_EXP_YIELDS >= GEN_5
+        .expYield = 239,
+    #else
+        .expYield = 208,
+    #endif
+        .evYield_Speed = 3,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_
+=== src/data/pokemon/pokedex_orders.h ===
+// Only list base species here.
+const enum NationalDexOrder gPokedexOrder_Alphabetical[] =
+{
+    NATIONAL_DEX_ABOMASNOW,
+    NATIONAL_DEX_ABRA,
+    NATIONAL_DEX_ABSOL,
+    NATIONAL_DEX_ACCELGOR,
+    NATIONAL_DEX_AEGISLASH,
+    NATIONAL_DEX_AERODACTYL,
+    NATIONAL_DEX_AGGRON,
+    NATIONAL_DEX_AIPOM,
+    NATIONAL_DEX_ALAKAZAM,
+    NATIONAL_DEX_ALCREMIE,
+    NATIONAL_DEX_ALOMOMOLA,
+    NATIONAL_DEX_ALTARIA,
+    NATIONAL_DEX_AMAURA,
+    NATIONAL_DEX_AMBIPOM,
+    NATIONAL_DEX_AMOONGUSS,
+    NATIONAL_DEX_AMPHAROS,
+    NATIONAL_DEX_ANNIHILAPE,
+    NATIONAL_DEX_ANORITH,
+    NATIONAL_DEX_APPLETUN,
+    NATIONAL_DEX_APPLIN,
+    NATIONAL_DEX_ARAQUANID,
+    NATIONAL_DEX_ARBOK,
+    NATIONAL_DEX_ARBOLIVA,
+    NATIONAL_DEX_ARCANINE,
+    NATIONAL_DEX_ARCEUS,
+    NATIONAL_DEX_ARCHALUDON,
+    NATIONAL_DEX_ARCHEN,
+    NATIONAL_DEX_ARCHEOPS,
+    NATIONAL_DEX_ARCTIBAX,
+    NATIONAL_DEX_ARCTOVISH,
+    NATIONAL_DEX_ARCTOZOLT,
+    NATIONAL_DEX_ARIADOS,
+    NATIONAL_DEX_ARMALDO,
+    NATIONAL_DEX_ARMAROUGE,
+    NATIONAL_DEX_AROMATISSE,
+    NATIONAL_DEX_ARON,
+    NATIONAL_DEX_ARROKUDA,
+    NATIONAL_DEX_ARTICUNO,
+    NATIONAL_DEX_AUDINO,
+    NATIONAL_DEX_AURORUS,
+    NATIONAL_DEX_AVALUGG,
+    NATIONAL_DEX_AXEW,
+    NATIONAL_DEX_AZELF,
+    NATIONAL_DEX_AZUMARILL,
+    NATIONAL_DEX_AZURILL,
+
+    NATIONAL_DEX_BAGON,
+    NATIONAL_DEX_BALTOY,
+    NATIONAL_DEX_BANETTE,
+    NATIONAL_DEX_BARBARACLE,
+    NATIONAL_DEX_BARBOACH,
+    NATIONAL_DEX_BARRASKEWDA,
+    NATIONAL_DEX_BASCULEGION,
+    NATIONAL_DEX_BASCULIN,
+    NATIONAL_DEX_BASTIODON,
+    NATIONAL_DEX_BAXCALIBUR,
+    NATIONAL_DEX_BAYLEEF,
+    NATIONAL_DEX_BEARTIC,
+    NATIONAL_DEX_BEAUTIFLY,
+    NATIONAL_DEX_BEEDRILL,
+    NATIONAL_DEX_BEHEEYEM,
+    NATIONAL_DEX_BELDUM,
+    NATIONAL_DEX_BELLIBOLT,
+    NATIONAL_DEX_BELLOSSOM,
+    NATIONAL_DEX_BELLSPROUT,
+    NATIONAL_DEX_BERGMITE,
+    NATIONAL_DEX_BEWEAR,
+    NATIONAL_DEX_BIBAREL,
+    NATIONAL_DEX_BIDOOF,
+    NATIONAL_DEX_BINACLE,
+    NATIONAL_DEX_BISHARP,
+    NATIONAL_DEX_BLACEPHALON,
+    NATIONAL_DEX_BLASTOISE,
+    NATIONAL_DEX_BLAZIKEN,
+    NATIONAL_DEX_BLIPBUG,
+    NATIONAL_DEX_BLISSEY,
+    NATIONAL_DEX_BLITZLE,
+    NATIONAL_DEX_BOLDORE,
+    NATIONAL_DEX_BOLTUND,
+    NATIONAL_DEX_BOMBIRDIER,
+    NATIONAL_DEX_BONSLY,
+    NATIONAL_DEX_BOUFFALANT,
+    NATIONAL_DEX_BOUNSWEET,
+    NATIONAL_DEX_BRAIXEN,
+    NATIONAL_DEX_BRAMBLEGHAST,
+    NATIONAL_DEX_BRAMBLIN,
+    NATIONAL_DEX_BRAVIARY,
+    NATIONAL_DEX_BRELOOM,
+    NATIONAL_DEX_BRIONNE,
+    NATIONAL_DEX_BRONZONG,
+    NATIONAL_DEX_BRONZOR,
+    NATIONAL_DEX_BRUTE_BONNET,
+    NATIONAL_DEX_BRUXISH,
+    NATIONAL_DEX_BUDEW,
+    NATIONAL_DEX_BUIZEL,
+    NATIONAL_DEX_BULBASAUR,
+    NATIONAL_DEX_BUNEARY,
+    NATIONAL_DEX_BUNNELBY,
+    NATIONAL_DEX_BURMY,
+    NATIONAL_DEX_BUTTERFREE,
+    NATIONAL_DEX_BUZZWOLE,
+
+    NATIONAL_DEX_CACNEA,
+    NATIONAL_DEX_CACTURNE,
+    NATIONAL_DEX_CALYREX,
+    NATIONAL_DEX_CAMERUPT,
+    NATIONAL_DEX_CAPSAKID,
+    NATIONAL_DEX_CARBINK,
+    NATIONAL_DEX_CARKOL,
+    NATIONAL_DEX_CARNIVINE,
+    NATIONAL_DEX_CARRACOSTA,
+    NATIONAL_DEX_CARVANHA,
+    NATIONAL_DEX_CASCOON,
+    NATIONAL_DEX_CASTFORM,
+    NATIONAL_DEX_CATERPIE,
+    NATIONAL_DEX_CELEBI,
+    NATIONAL_DEX_CELESTEELA,
+    NATIONAL_DEX_CENTISKORCH,
+    NATIONAL_DEX_CERULEDGE,
+    NATIONAL_DEX_CETITAN,
+    NATIONAL_DEX_CETODDLE,
+    NATIONAL_DEX_CHANDELURE,
+    NATIONAL_DEX_CHANSEY,
+    NATIONAL_DEX_CHARCADET,
+    NATIONAL_DEX_CHARIZARD,
+    NATIONAL_DEX_CHARJABUG,
+    NATIONAL_DEX_CHARMANDER,
+    NATIONAL_DEX_CHARMELEON,
+    NATIONAL_DEX_CHATOT,
+    NATIONAL_DEX_CHERRIM,
+    NATIONAL_DEX_CHERUBI,
+    NATIONAL_DEX_CHESNAUGHT,
+    NATIONAL_DEX_CHESPIN,
+    NATIONAL_DEX_CHEWTLE,
+    NATIONAL_DEX_CHI_YU,
+    NATIONAL_DEX_CHIEN_PAO,
+    NATIONAL_DEX_CHIKORITA,
+    NATIONAL_DEX_CHIMCHAR,
+    NATIONAL_DEX_CHIMECHO,
+    NATIONAL_DEX_CHINCHOU,
+    NATIONAL_DEX_CHINGLING,
+    NATIONAL_DEX_CINCCINO,
+    NATIONAL_DEX_CINDERACE,
+    NATIONAL_DEX_CLAMPERL,
+    NATIONAL_DEX_CLAUNCHER,
+    NATIONAL_DEX_CLAWITZER,
+    NATIONAL_DEX_CLAYDOL,
+    NATIONAL_DEX_CLEFABLE,
+    NATIONAL_DEX_CLEFAIRY,
+    NATIONAL_DEX_CLEFFA,
+    NATIONAL_DEX_CLOBBOPUS,
+    NATIONAL_DEX_CLODSIRE,
+    NATIONAL_DEX_CLOYSTER,
+    NATIONAL_DEX_COALOSSAL,
+    NATIONAL_DEX_COBALION,
+    NATIONAL_DEX_COFAGRIGUS,
+    NATIONAL_DEX_COMBEE,
+    NATIONAL_DEX_COMBUSKEN,
+    NATIONAL_DEX_COMFEY,
+    NATIONAL_DEX_CONKELDURR,
+    NATIONAL_DEX_COPPERAJAH,
+    NATIONAL_DEX_CORPHISH,
+    NATIONAL_DEX_CORSOLA,
+    NATIONAL_DEX_CORVIKNIGHT,
+    NATIONAL_DEX_CORVISQUIRE,
+    NATIONAL_DEX_COSMOEM,
+    NATIONAL_DEX_COSMOG,
+    NATIONAL_DEX_COTTONEE,
+    NATIONAL_DEX_CRABOMINABLE,
+    NATIONAL_DEX_CRABRAWLER,
+    NATIONAL_DEX_CRADILY,
+    NATIONAL_DEX_CRAMORANT,
+    NATIONAL_DEX_CRANIDOS,
+    NATIONAL_DEX_CRAWDAUNT,
+    NATIONAL_DEX_CRESSELIA,
+    NATIONAL_DEX_CROAGUNK,
+    NATIONAL_DEX_CROBAT,
+    NATIONAL_DEX_CROCALOR,
+    NATIONAL_DEX_CROCONAW,
+    NATIONAL_DEX_CRUSTLE,
+    NATIONAL_DEX_CRYOGONAL,
+    NATIONAL_DEX_CUBCHOO,
+    NATIONAL_DEX_CUBONE,
+    NATIONAL_DEX_CUFANT,
+    NATIONAL_DEX_CURSOLA,
+    NATIONAL_DEX_CUTIEFLY,
+    NATIONAL_DEX_CYCLIZAR,
+    NATIONAL_DEX_CYNDAQUIL,
+
+    NATIONAL_DEX_DACHSBUN,
+    NATIONAL_DEX_DARKRAI,
+    NATIONAL_DEX_DARMANITAN,
+    NATIONAL_DEX_DARTRIX,
+    NATIONAL_DEX_DARUMAKA,
+    NATIONAL_DEX_DECIDUEYE,
+    NATIONAL_DEX_DEDENNE,
+    NATIONAL_DEX_DEERLING,
+    NATIONAL_DEX_DEINO,
+    NATIONAL_DEX_DELCATTY,
+    NATIONAL_DEX_DELIBIRD,
+    NATIONAL_DEX_DELPHOX,
+    NATIONAL_DEX_DEOXYS,
+    NATIONAL_DEX_DEWGONG,
+    NATIONAL_DEX_DEWOTT,
+    NATIONAL_DEX_DEWPIDER,
+    NATIONAL_DEX_DHELMISE,
+    NATIONAL_DEX_DIALGA,
+    NATIONAL_DEX_DIANCIE,
+    NATIONAL_DEX_DIGGERSBY,
+    NATIONAL_DEX_DIGLETT,
+    NATIONAL_DEX_DIPPLIN,
+    NATIONAL_DEX_DITTO,
+    NATIONAL_DEX_DODRIO,
+    NATIONAL_DEX_DODUO,
+    NATIONAL_DEX_DOLLIV,
+    NATIONAL_DEX_DONDOZO,
+    NATIONAL_DEX_DONPHAN,
+    NATIONAL_DEX_DOTTLER,
+    NATIONAL_DEX_DOUBLADE,
+    NATIONAL_DEX_DRACOVISH,
+    NATIONAL_DEX_DRACOZOLT,
+    NATIONAL_DEX_DRAGALGE,
+    NATIONAL_DEX_DRAGAPULT,
+    NATIONAL_DEX_DRAGONAIR,
+    NATIONAL_DEX_DRAGONITE,
+    NATIONAL_DEX_DRAKLOAK,
+    NATIONAL_DEX_DRAMPA,
+    NATIONAL_DEX_DRAPION,
+    NATIONAL_DEX_DRATINI,
+    NATIONAL_DEX_DREDNAW,
+    NATIONAL_DEX_DREEPY,
+    NATIONAL_DEX_DRIFBLIM,
+    NATIONAL_DEX_DRIFLOON,
+    NATIONAL_DEX_DRILBUR,
+    NATIONAL_DEX_DRIZZILE,
+    NATIONAL_DEX_DROWZEE,
+    NATIONAL_DEX_DRUDDIGON,
+    NATIONAL_DEX_DUBWOOL,
+    NATIONAL_DEX_DUCKLETT,
+    NATIONAL_DEX_DUDUNSPARCE,
+    NATIONAL_DEX_DUGTRIO,
+    NATIONAL_DEX_DUNSPARCE,
+    NATIONAL_DEX_DUOSION,
+    NATIONAL_DEX_DURALUDON,
+    NATIONAL_DEX_DURANT,
+    NATIONAL_DEX_DUSCLOPS,
+    NATIONAL_DEX_DUSKNOIR,
+    NATIONAL_DEX_DUSKULL,
+    NATIONAL_DEX_DUSTOX,
+    NATIONAL_DEX_DWEBBLE,
+
+    NATIONAL_DEX_EELEKTRIK,
+    NATIONAL_DEX_EELEKTROSS,
+    NATIONAL_DEX_EEVEE,
+    NATIONAL_DEX_EISCUE,
+    NATIONAL_DEX_EKANS,
+    NATIONAL_DEX_ELDEGOSS,
+    NATIONAL_DEX_ELECTABUZZ,
+    NATIONAL_DEX_ELECTIVIRE,
+    NATIONAL_DEX_ELECTRIKE,
+    NATIONAL_DEX_ELECTRODE,
+    NATIONAL_DEX_ELEKID,
+    NATIONAL_DEX_ELGYEM,
+    NATIONAL_DEX_EMBOAR,
+    NATIONAL_DEX_EMOLGA,
+    NATIONAL_DEX_EMPOLEON,
+    NATIONAL_DEX_ENAMORUS,
+    NATIONAL_DEX_ENTEI,
+    NATIONAL_DEX_ESCAVALIER,
+    NATIONAL_DEX_ESPATHRA,
+    NATIONAL_DEX_ESPEON,
+    NATIONAL_DEX_ESPURR,
+    NATIONAL_DEX_ETERNATUS,
+    NATIONAL_DEX_EXCADRILL,
+    NATIONAL_DEX_EXEGGCUTE,
+    NATIONAL_DEX_EXEGGUTOR,
+    NATIONAL_DEX_EXPLOUD,
+
+    NATIONAL_DEX_FALINKS,
+    NATIONAL_DEX_FARFETCHD,
+    NATIONAL_DEX_FARIGIRAF,
+    NATIONAL_DEX_FEAROW,
+    NATIONAL_DEX_FEEBAS,
+    NATIONAL_DEX_FENNEKIN,
+    NATIONAL_DEX_FERALIGATR,
+    NATIONAL_DEX_FERROSEED,
+    NATIONAL_DEX_FERROTHORN,
+    NATIONAL_DEX_FEZANDIPITI,
+    NATIONAL_DEX_FIDOUGH,
+    NATIONAL_DEX_FINIZEN,
+    NATIONAL_DEX_FINNEON,
+    NATIONAL_DEX_FLAAFFY,
+    NATIONAL_DEX_FLABEBE,
+    NATIONAL_DEX_FLAMIGO,
+    NATIONAL_DEX_FLAPPLE,
+    NATIONAL_DEX_FLAREON,
+    NATIONAL_DEX_FLETCHINDER,
+    NATIONAL_DEX_FLETCHLING,
+    NATIONAL_DEX_FLITTLE,
+    NATIONAL_DEX_FLOATZEL,
+    NATIONAL_DEX_FLOETTE,
+    NATIONAL_DEX_FLORAGATO,
+    NATIONAL_DEX_FLORGES,
+    NATIONAL_DEX_FLUTTER_MANE,
+    NATIONAL_DEX_FLYGON,
+    NATIONAL_DEX_FOMANTIS,
+    NATIONAL_DEX_FOONGUS,
+    NATIONAL_DEX_FORRETRESS,
+    NATIONAL_DEX_FRAXURE,
+    NATIONAL_DEX_FRIGIBAX,
+    NATIONAL_DEX_FRILLISH,
+    NATIONAL_DEX_FROAKIE,
+    NATIONAL_DEX_FROGADIER,
+    NATIONAL_DEX_FROSLASS,
+    NATIONAL_DEX_FROSMOTH,
+    NATIONAL_DEX_FUECOCO,
+    NATIONAL_DEX_FURFROU,
+    NATIONAL_DEX_FURRET,
+
+    NATIONAL_DEX_GABITE,
+    NATIONAL_DEX_GALLADE,
+    NATIONAL_DEX_GALVANTULA,
+    NATIONAL_DEX_GARBODOR,
+    NATIONAL_DEX_GARCHOMP,
+    NATIONAL_DEX_GARDEVOIR,
+    NATIONAL_DEX_GARGANACL,
+    NATIONAL_DEX_GASTLY,
+    NATIONAL_DEX_GASTRODON,
+    NATIONAL_DEX_GENESECT,
+    NATIONAL_DEX_GENGAR,
+    NATIONAL_DEX_GEODUDE,
+    NATIONAL_DEX_GHOLDENGO,
+    NATIONAL_DEX_GIBLE,
+    NATIONAL_DEX_GIGALITH,
+    NATIONAL_DEX_GIMMIGHOUL,
+    NATIONAL_DEX_GIRAFARIG,
+    NATIONAL_DEX_GIRATINA,
+    NATIONAL_DEX_GLACEON,
+    NATIONAL_DEX_GLALIE,
+    NATIONAL_DEX_GLAMEOW,
+    NATIONAL_DEX_GLASTRIER,
+    NATIONAL_DEX_GLIGAR,
+    NATIONAL_DEX_GLIMMET,
+    NATIONAL_DEX_GLIMMORA,
+    NATIONAL_DEX_GLISCOR,
+    NATIONAL_DEX_GLOOM,
+    NATIONAL_DEX_GOGOAT,
+    NATIONAL_DEX_GOLBAT,
+    NATIONAL_DEX_GOLDEEN,
+    NATIONAL_DEX_GOLDUCK,
+    NATIONAL_DEX_GOLEM,
+    NATIONAL_DEX_GOLETT,
+    NATIONAL_DEX_GOLISOPOD,
+    NATIONAL_DEX_GOLURK,
+    NATIONAL_DEX_GOODRA,
+    NATIONAL_DEX_GOOMY,
+    NATIONAL_DEX_GOREBYSS,
+    NATIONAL_DEX_GOSSIFLEUR,
+    NATIONAL_DEX_GOTHITA,
+    NATIONAL_DEX_GOTHITELLE,
+    NATIONAL_DEX_GOTHORITA,
+    NATIONAL_DEX_GOUGING_FIRE,
+    NATIONAL_DEX_GOURGEIST,
+    NATIONAL_DEX_GRAFAIAI,
+    NATIONAL_DEX_GRANBULL,
+    NATIONAL_DEX_GRAPPLOCT,
+    NATIONAL_DEX_GRAVELER,
+    NATIONAL_DEX_GREAT_TUSK,
+    NATIONAL_DEX_GREAVARD,
+    NATIONAL_DEX_GREEDENT,
+    NATIONAL_DEX_GRENINJA,
+    NATIONAL_DEX_GRIMER,
+    NATIONAL_DEX_GRIMMSNARL,
+    NATIONAL_DEX_GROOKEY,
+    NATIONAL_DEX_GROTLE,
+    NATIONAL_DEX_GROUDON,
+    NATIONAL_DEX_GROVYLE,
+    NATIONAL_DEX_GROWLITHE,
+    NATIONAL_DEX_GRUBBIN,
+    NATIONAL_DEX_GRUMPIG,
+    NATIONAL_DEX_GULPIN,
+    NATIONAL_DEX_GUMSHOOS,
+    NATIONAL_DEX_GURDURR,
+    NATIONAL_DEX_GUZZLORD,
+    NATIONAL_DEX_GYARADOS,
+
+    NATIONAL_DEX_HAKAMO_O,
+    NATIONAL_DEX_HAPPINY,
+    NATIONAL_DEX_HARIYAMA,
+    NATIONAL_DEX_HATENNA,
+    NATIONAL_DEX_HATTERENE,
+    NATIONAL_DEX_HATTREM,
+    NATIONAL_DEX_HAUNTER,
+    NATIONAL_DEX_HAWLUCHA,
+    NATIONAL_DEX_HAXORUS,
+    NATIONAL_DEX_HEATMOR,
+    NATIONAL_DEX_HEATRAN,
+    NATIONAL_DEX_HELIOLISK,
+    NATIONAL_DEX_HELIOPTILE,
+    NATIONAL_DEX_HERACROSS,
+    NATIONAL_DEX_HERDIER,
+    NATIONAL_DEX_HIPPOPOTAS,
+    NATIONAL_DEX_HIPPOWDON,
+    NATIONAL_DEX_HITMONCHAN,
+    NATIONAL_DEX_HITMONLEE,
+    NATIONAL_DEX_HITMONTOP,
+    NATIONAL_DEX_HO_OH,
+    NATIONAL_DEX_HONCHKROW,
+    NATIONAL_DEX_HONEDGE,
+    NATIONAL_DEX_HOOPA,
+    NATIONAL_DEX_HOOTHOOT,
+    NATIONAL_DEX_HOPPIP,
+    NATIONAL_DEX_HORSEA,
+    NATIONAL_DEX_HOUNDOOM,
+    NATIONAL_DEX_HOUNDOUR,
+    NATIONAL_DEX_HOUNDSTONE,
+    NATIONAL_DEX_HUNTAIL,
+    NATIONAL_DEX_HYDRAPPLE,
+    NATIONAL_DEX_HYDREIGON,
+    NATIONAL_DEX_HYPNO,
+
+    NATIONAL_DEX_IGGLYBUFF,
+    NATIONAL_DEX_ILLUMISE,
+    NATIONAL_DEX_IMPIDIMP,
+    NATIONAL_DEX_INCINEROAR,
+    NATIONAL_DEX_INDEEDEE,
+    NATIONAL_DEX_INFERNAPE,
+    NATIONAL_DEX_INKAY,
+    NATIONAL_DEX_INTELEON,
+    NATIONAL_DEX_IRON_BOULDER,
+    NATIONAL_DEX_IRON_BUNDLE,
+    NATIONAL_DEX_IRON_CROWN,
+    NATIONAL_DEX_IRON_HANDS,
+    NATIONAL_DEX_IRON_JUGULIS,
+    NATIONAL_DEX_IRON_LEAVES,
+    NATIONAL_DEX_IRON_MOTH,
+    NATIONAL_DEX_IRON_THORNS,
+    NATIONAL_DEX_IRON_TREADS,
+    NATIONAL_DEX_IRON_VALIANT,
+    NATIONAL_DEX_IVYSAUR,
+
+    NATIONAL_DEX_JANGMO_O,
+    NATIONAL_DEX_JELLICENT,
+    NATIONAL_DEX_JIGGLYPUFF,
+    NATIONAL_DEX_JIRACHI,
+    NATIONAL_DEX_JOLTEON,
+    NATIONAL_DEX_JOLTIK,
+    NATIONAL_DEX_JUMPLUFF,
+    NATIONAL_DEX_JYNX,
+
+    NATIONAL_DEX_KABUTO,
+    NATIONAL_DEX_KABUTOPS,
+    NATIONAL_DEX_KADABRA,
+    NATIONAL_DEX_KAKUNA,
+    NATIONAL_DEX_KANGASKHAN,
+    NATIONAL_DEX_KARRABLAST,
+    NATIONAL_DEX_KARTANA,
+    NATIONAL_DEX_KECLEON,
+    NATIONAL_DEX_KELDEO,
+    NATIONAL_DEX_KILOWATTREL,
+    NATIONAL_DEX_KINGAMBIT,
+    NATIONAL_DEX_KINGDRA,
+    NATIONAL_DEX_KINGLER,
+    NATIONAL_DEX_KIRLIA,
+    NATIONAL_DEX_KLANG,
+    NATIONAL_DEX_KLAWF,
+    NATIONAL_DEX_KLEAVOR,
+    NATIONAL_DEX_KLEFKI,
+    NATIONAL_DEX_KLINK,
+    NATIONAL_DEX_KLINKLANG,
+    NATIONAL_DEX_KOFFING,
+    NATIONAL_DEX_KOMALA,
+    NATIONAL_DEX_KOMMO_O,
+    NATIONAL_DEX_KORAIDON,
+    NATIONAL_DEX_KRABBY,
+    NATIONAL_DEX_KRICKETOT,
+    NATIONAL_DEX_KRICKETUNE,
+    NATIONAL_DEX_KROKOROK,
+    NATIONAL_DEX_KROOKODILE,
+    NATIONAL_DEX_KUBFU,
+    NATIONAL_DEX_KYOGRE,
+    NATIONAL_DEX_KYUREM,
+
+    NATIONAL_DEX_LAIRON,
+    NATIONAL_DEX_LAMPENT,
+    NATIONAL_DEX_LANDORUS,
+    NATIONAL_DEX_LANTURN,
+    NATIONAL_DEX_LAPRAS,
+    NATIONAL_DEX_LARVESTA,
+    NATIONAL_DEX_LARVITAR,
+    NATIONAL_DEX_LATIAS,
+    NATIONAL_DEX_LATIOS,
+    NATIONAL_DEX_LEAFEON,
+    NATIONAL_DEX_LEAVANNY,
+    NATIONAL_DEX_LECHONK,
+    NATIONAL_DEX_LEDIAN,
+    NATIONAL_DEX_LEDYBA,
+    NATIONAL_DEX_LICKILICKY,
+    NATIONAL_DEX_LICKITUNG,
+    NATIONAL_DEX_LIEPARD,
+    NATIONAL_DEX_LILEEP,
+    NATIONAL_DEX_LILLIGANT,
+    NATIONAL_DEX_LILLIPUP,
+    NATIONAL_DEX_LINOONE,
+    NATIONAL_DEX_LITLEO,
+    NATIONAL_DEX_LITTEN,
+    NATIONAL_DEX_LITWICK,
+    NATIONAL_DEX_LOKIX,
+    NATIONAL_DEX_LOMBRE,
+    NATIONAL_DEX_LOPUNNY,
+    NATIONAL_DEX_LOTAD,
+    NATIONAL_DEX_LOUDRED,
+    NATIONAL_DEX_LUCARIO,
+    NATIONAL_DEX_LUDICOLO,
+    NATIONAL_DEX_LUGIA,
+    NATIONAL_DEX_LUMINEON,
+    NATIONAL_DEX_LUNALA,
+    NATIONAL_DEX_LUNATONE,
+    NATIONAL_DEX_LURANTIS,
+    NATIONAL_DEX_LUVDISC,
+    NATIONAL_DEX_LUXIO,
+    NATIONAL_DEX_LUXRAY,
+    NATIONAL_DEX_LYCANROC,
+
+    NATIONAL_DEX_MABOSSTIFF,
+    NATIONAL_DEX_MACHAMP,
+    NATIONAL_DEX_MACHOKE,
+    NATIONAL_DEX_MACHOP,
+    NATIONAL_DEX_MAGBY,
+    NATIONAL_DEX_MAGCARGO,
+    NATIONAL_DEX_MAGEARNA,
+    NATIONAL_DEX_MAGIKARP,
+    NATIONAL_DEX_MAGMAR,
+    NATIONAL_DEX_MAGMORTAR,
+    NATIONAL_DEX_MAGNEMITE,
+    NATIONAL_DEX_MAGNETON,
+    NATIONAL_DEX_MAGNEZONE,
+    NATIONAL_DEX_MAKUHITA,
+    NATIONAL_DEX_MALAMAR,
+    NATIONAL_DEX_MAMOSWINE,
+    NATIONAL_DEX_MANAPHY,
+    NATIONAL_DEX_MANDIBUZZ,
+    NATIONAL_DEX_MANECTRIC,
+    NATIONAL_DEX_MANKEY,
+    NATIONAL_DEX_MANTINE,
+    NATIONAL_DEX_MANTYKE,
+    NATIONAL_DEX_MARACTUS,
+    NATIONAL_DEX_MAREANIE,
+    NATIONAL_DEX_MAREEP,
+    NATIONAL_DEX_MARILL,
+    NATIONAL_DEX_MAROWAK,
+    NATIONAL_DEX_MARSHADOW,
+    NATIONAL_DEX_MARSHTOMP,
+    NATIONAL_DEX_MASCHIFF,
+    NATIONAL_DEX_MASQUERAIN,
+    NATIONAL_DEX_MAUSHOLD,
+    NATIONAL_DEX_MAWILE,
+    NATIONAL_DEX_MEDICHAM,
+    NATIONAL_DEX_MEDITITE,
+    NATIONAL_DEX_MEGANIUM,
+    NATIONAL_DEX_MELMETAL,
+    NATIONAL_DEX_MELOETTA,
+    NATIONAL_DEX_MELTAN,
+    NATIONAL_DEX_MEOWSCARADA,
+    NATIONAL_DEX_MEOWSTIC,
+    NATIONAL_DEX_MEOWTH,
+    NATIONAL_DEX_MESPRIT,
+    NATIONAL_DEX_METAGROSS,
+    NATIONAL_DEX_METANG,
+    NATIONAL_DEX_METAPOD,
+    NATIONAL_DEX_MEW,
+    NATIONAL_DEX_MEWTWO,
+    NATIONAL_DEX_MIENFOO,
+    NATIONAL_DEX_MIENSHAO,
+    NATIONAL_DEX_MIGHTYENA,
+    NATIONAL_DEX_MILCERY,
+    NATIONAL_DEX_MILOTIC,
+    NATIONAL_DEX_MILTANK,
+    NATIONAL_DEX_MIME_JR,
+    NATIONAL_DEX_MIMIKYU,
+    NATIONAL_DEX_MINCCINO,
+    NATIONAL_DEX_MINIOR,
+    NATIONAL_DEX_MINUN,
+    NATIONAL_DEX_MIRAIDON,
+    NATIONAL_DEX_MISDREAVUS,
+    NATIONAL_DEX_MISMAGIUS,
+    NATIONAL_DEX_MOLTRES,
+    NATIONAL_DEX_MONFERNO,
+    NATIONAL_DEX_MORELULL,
+    NATIONAL_DEX_MORGREM,
+    NATIONAL_DEX_MORPEKO,
+    NATIONAL_DEX_MOTHIM,
+    NATIONAL_DEX_MR_MIME,
+    NATIONAL_DEX_MR_RIME,
+    NATIONAL_DEX_MUDBRAY,
+    NATIONAL_DEX_MUDKIP,
+    NATIONAL_DEX_MUDSDALE,
+    NATIONAL_DEX_MUK,
+    NATIONAL_DEX_MUNCHLAX,
+    NATIONAL_DEX_MUNKIDORI,
+    NATIONAL_DEX_MUNNA,
+    NATIONAL_DEX_MURKROW,
+    NATIONAL_DEX_MUSHARNA,
+
+    NATIONAL_DEX_NACLI,
+    NATIONAL_DEX_NACLSTACK,
+    NATIONAL_DEX_NAGANADEL,
+    NATIONAL_DEX_NATU,
+    NATIONAL_DEX_NECROZMA,
+    NATIONAL_DEX_NICKIT,
+    NATIONAL_DEX_NIDOKING,
+    NATIONAL_DEX_NIDOQUEEN,
+    NATIONAL_DEX_NIDORAN_F,
+    NATIONAL_DEX_NIDORAN_M,
+    NATIONAL_DEX_NIDORINA,
+    NATIONAL_DEX_NIDORINO,
+    NATIONAL_DEX_NIHILEGO,
+    NATIONAL_DEX_NINCADA,
+    NATIONAL_DEX_NINETALES,
+    NATIONAL_DEX_NINJASK,
+    NATIONAL_DEX_NOCTOWL,
+    NATIONAL_DEX_NOIBAT,
+    NATIONAL_DEX_NOIVERN,
+    NATIONAL_DEX_NOSEPASS,
+    NATIONAL_DEX_NUMEL,
+    NATIONAL_DEX_NUZLEAF,
+    NATIONAL_DEX_NYMBLE,
+
+    NATIONAL_DEX_OBSTAGOON,
+    NATIONAL_DEX_OCTILLERY,
+    NATIONAL_DEX_ODDISH,
+    NATIONAL_DEX_OGERPON,
+    NATIONAL_DEX_OINKOLOGNE,
+    NATIONAL_DEX_OKIDOGI,
+    NATIONAL_DEX_OMANYTE,
+    NATIONAL_DEX_OMASTAR,
+    NATIONAL_DEX_ONIX,
+    NATIONAL_DEX_ORANGURU,
+    NATIONAL_DEX_ORBEETLE,
+    NATIONAL_DEX_ORICORIO,
+    NATIONAL_DEX_ORTHWORM,
+    NATIONAL_DEX_OSHAWOTT,
+    NATIONAL_DEX_OVERQWIL,
+
+    NATIONAL_DEX_PACHIRISU,
+    NATIONAL_DEX_PALAFIN,
+    NATIONAL_DEX_PALKIA,
+    NATIONAL_DEX_PALOSSAND,
+    NATIONAL_DEX_PALPITOAD,
+    NATIONAL_DEX_PANCHAM,
+    NATIONAL_DEX_PANGORO,
+    NATIONAL_DEX_PANPOUR,
+    NATIONAL_DEX_PANSAGE,
+    NATIONAL_DEX_PANSEAR,
+    NATIONAL_DEX_PARAS,
+    NATIONAL_DEX_PARASECT,
+    NATIONAL_DEX_PASSIMIAN,
+    NATIONAL_DEX_PATRAT,
+    NATIONAL_DEX_PAWMI,
+    NATIONAL_DEX_PAWMO,
+    NATIONAL_DEX_PAWMOT,
+    NATIONAL_DEX_PAWNIARD,
+    NATIONAL_DEX_PECHARUNT,
+    NATIONAL_DEX_PELIPPER,
+    NATIONAL_DEX_PERRSERKER,
+    NATIONAL_DEX_PERSIAN,
+    NATIONAL_DEX_PETILIL,
+    NATIONAL_DEX_PHANPY,
+    NATIONAL_DEX_PHANTUMP,
+    NATIONAL_DEX_PHEROMOSA,
+    NATIONAL_DEX_PHIONE,
+    NATIONAL_DEX_PICHU,
+    NATIONAL_DEX_PIDGEOT,
+    NATIONAL_DEX_PIDGEOTTO,
+    NATIONAL_DEX_PIDGEY,
+    NATIONAL_DEX_PIDOVE,
+    NATIONAL_DEX_PIGNITE,
+    NATIONAL_DEX_PIKACHU,
+    NATIONAL_DEX_PIKIPEK,
+    NATIONAL_DEX_PILOSWINE,
+    NATIONAL_DEX_PINCURCHIN,
+    NATIONAL_DEX_PINECO,
+    NATIONAL_DEX_PINSIR,
+    NATIONAL_DEX_PIPLUP,
+    NATIONAL_DEX_PLUSLE,
+    NATIONAL_DEX_POIPOLE,
+    NATIONAL_
+=== src/type_icons.c ===
+#include "global.h"
+#include "battle.h"
+#include "battle_anim.h"
+#include "battle_controllers.h"
+#include "battle_gimmick.h"
+#include "decompress.h"
+#include "graphics.h"
+#include "pokedex.h"
+#include "sprite.h"
+#include "type_icons.h"
+
+static void LoadTypeSpritesAndPalettes(void);
+static void LoadTypeIconsPerBattler(enum BattlerId, u32);
+
+static bool32 UseDoubleBattleCoords(u32);
+
+static enum Type GetMonPublicType(enum BattlerId, u32);
+static bool32 ShouldHideUncaughtType(enum Species species);
+static bool32 ShouldHideUnseenType(enum Species species);
+static enum Type GetMonDefensiveTeraType(struct Pokemon *, struct Pokemon *, enum BattlerId, u32, enum Species, enum Species);
+static bool32 IsIllusionActiveAndTypeUnchanged(struct Pokemon *, enum Species, enum BattlerId);
+
+static void CreateSpriteFromType(u32, bool32, enum Type[], u32, enum BattlerId);
+static bool32 ShouldSkipSecondType(enum Type[], u32);
+static void SetTypeIconXY(s32*, s32*, u32, bool32, u32);
+
+static void CreateSpriteAndSetTypeSpriteAttributes(enum Type, u32 x, u32 y, u32, enum BattlerId, bool32);
+static bool32 ShouldFlipTypeIcon(bool32, u32, enum Type);
+
+static void SpriteCB_TypeIcon(struct Sprite*);
+static void DestroyTypeIcon(struct Sprite*);
+static void FreeAllTypeIconResources(void);
+static bool32 ShouldHideTypeIcon(enum BattlerId);
+static s32 GetTypeIconHideMovement(bool32, u32);
+static s32 GetTypeIconSlideMovement(bool32, u32, s32);
+static s32 GetTypeIconBounceMovement(s32, u32);
+
+const struct Coords16 sTypeIconPositions[][2] =
+{
+    [B_POSITION_PLAYER_LEFT] =
+    {
+        [FALSE] = {221, 86},
+        [TRUE] = {144, 71},
+    },
+    [B_POSITION_OPPONENT_LEFT] =
+    {
+        [FALSE] = {20, 26},
+        [TRUE] = {97, 14},
+    },
+    [B_POSITION_PLAYER_RIGHT] =
+    {
+        [TRUE] = {156, 96},
+    },
+    [B_POSITION_OPPONENT_RIGHT] =
+    {
+        [TRUE] = {85, 39},
+    },
+};
+
+const union AnimCmd sSpriteAnim_TypeIcon_Normal[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_NORMAL), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Fighting[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_FIGHTING), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Flying[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_FLYING), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Poison[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_POISON), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Ground[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_GROUND), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Rock[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_ROCK), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Bug[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_BUG), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Ghost[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_GHOST), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Steel[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_STEEL), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Mystery[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_1_FRAME(TYPE_MYSTERY), 0),
+    ANIMCMD_END
+};
+
+const union AnimCmd sSpriteAnim_TypeIcon_Fire[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_FIRE), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Water[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_WATER), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Grass[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_GRASS), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Electric[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_ELECTRIC), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Psychic[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_PSYCHIC), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Ice[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_ICE), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Dragon[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_DRAGON), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Dark[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_DARK), 0),
+    ANIMCMD_END
+};
+const union AnimCmd sSpriteAnim_TypeIcon_Fairy[] =
+{
+    ANIMCMD_FRAME(TYPE_ICON_2_FRAME(TYPE_FAIRY), 0),
+    ANIMCMD_END
+};
+
+const union AnimCmd *const sSpriteAnimTable_TypeIcons[] =
+{
+    [TYPE_NONE] =       sSpriteAnim_TypeIcon_Mystery,
+    [TYPE_NORMAL] =     sSpriteAnim_TypeIcon_Normal,
+    [TYPE_FIGHTING] =   sSpriteAnim_TypeIcon_Fighting,
+    [TYPE_FLYING] =     sSpriteAnim_TypeIcon_Flying,
+    [TYPE_POISON] =     sSpriteAnim_TypeIcon_Poison,
+    [TYPE_GROUND] =     sSpriteAnim_TypeIcon_Ground,
+    [TYPE_ROCK] =       sSpriteAnim_TypeIcon_Rock,
+    [TYPE_BUG] =        sSpriteAnim_TypeIcon_Bug,
+    [TYPE_GHOST] =      sSpriteAnim_TypeIcon_Ghost,
+    [TYPE_STEEL] =      sSpriteAnim_TypeIcon_Steel,
+    [TYPE_MYSTERY] =    sSpriteAnim_TypeIcon_Mystery,
+    [TYPE_FIRE] =       sSpriteAnim_TypeIcon_Fire,
+    [TYPE_WATER] =      sSpriteAnim_TypeIcon_Water,
+    [TYPE_GRASS] =      sSpriteAnim_TypeIcon_Grass,
+    [TYPE_ELECTRIC] =   sSpriteAnim_TypeIcon_Electric,
+    [TYPE_PSYCHIC] =    sSpriteAnim_TypeIcon_Psychic,
+    [TYPE_ICE] =        sSpriteAnim_TypeIcon_Ice,
+    [TYPE_DRAGON] =     sSpriteAnim_TypeIcon_Dragon,
+    [TYPE_DARK] =       sSpriteAnim_TypeIcon_Dark,
+    [TYPE_FAIRY] =      sSpriteAnim_TypeIcon_Fairy,
+    [TYPE_STELLAR] =    sSpriteAnim_TypeIcon_Mystery,
+};
+
+const struct SpritePalette sTypeIconPal1 =
+{
+    .data = gBattleIcons_Pal1,
+    .tag = TYPE_ICON_TAG
+};
+
+const struct SpritePalette sTypeIconPal2 =
+{
+    .data = gBattleIcons_Pal2,
+    .tag = TYPE_ICON_TAG_2
+};
+
+const struct OamData sOamData_TypeIcons =
+{
+    .affineMode = ST_OAM_AFFINE_OFF,
+    .objMode = ST_OAM_OBJ_NORMAL,
+    .shape = SPRITE_SHAPE(8x16),
+    .size = SPRITE_SIZE(8x16),
+    .priority = 1,
+};
+
+const struct CompressedSpriteSheet sSpriteSheet_TypeIcons2 =
+{
+    .data = gBattleIcons_Gfx2,
+    .size = (8*16) * 9,
+    .tag = TYPE_ICON_TAG_2,
+};
+
+const struct CompressedSpriteSheet sSpriteSheet_TypeIcons1 =
+{
+    .data = gBattleIcons_Gfx1,
+    .size = (8*16) * 10,
+    .tag = TYPE_ICON_TAG,
+};
+
+const struct SpriteTemplate sSpriteTemplate_TypeIcons1 =
+{
+    .tileTag = TYPE_ICON_TAG,
+    .paletteTag = TYPE_ICON_TAG,
+    .oam = &sOamData_TypeIcons,
+    .anims = sSpriteAnimTable_TypeIcons,
+    .callback = SpriteCB_TypeIcon
+};
+
+const struct SpriteTemplate sSpriteTemplate_TypeIcons2 =
+{
+    .tileTag = TYPE_ICON_TAG_2,
+    .paletteTag = TYPE_ICON_TAG_2,
+    .oam = &sOamData_TypeIcons,
+    .anims = sSpriteAnimTable_TypeIcons,
+    .callback = SpriteCB_TypeIcon
+};
+
+void LoadTypeIcons(enum BattlerId battler)
+{
+    u32 position;
+
+    struct Pokemon* mon = GetBattlerMon(battler);
+    enum Species species = GetMonData(mon, MON_DATA_SPECIES);
+
+    if (B_SHOW_TYPES == SHOW_TYPES_NEVER
+        || (B_SHOW_TYPES == SHOW_TYPES_SEEN && !GetSetPokedexFlag(SpeciesToNationalPokedexNum(species), FLAG_GET_SEEN)))
+        return;
+
+    LoadTypeSpritesAndPalettes();
+
+    for (position = 0; position < gBattlersCount; ++position)
+        LoadTypeIconsPerBattler(battler, position);
+}
+
+static void LoadTypeSpritesAndPalettes(void)
+{
+    if (IndexOfSpritePaletteTag(TYPE_ICON_TAG) != UCHAR_MAX)
+        return;
+
+    LoadCompressedSpriteSheet(&sSpriteSheet_TypeIcons1);
+    LoadCompressedSpriteSheet(&sSpriteSheet_TypeIcons2);
+    LoadSpritePalette(&sTypeIconPal1);
+    LoadSpritePalette(&sTypeIconPal2);
+}
+
+static void LoadTypeIconsPerBattler(enum BattlerId battler, u32 position)
+{
+    u32 typeNum;
+    enum Type types[2];
+    enum BattlerId battlerId = GetBattlerAtPosition(position);
+    bool32 useDoubleBattleCoords = UseDoubleBattleCoords(battlerId);
+
+    if (!IsBattlerAlive(battlerId))
+        return;
+
+    for (typeNum = 0; typeNum < 2; ++typeNum)
+        types[typeNum] = GetMonPublicType(battlerId, typeNum);
+
+    for (typeNum = 0; typeNum < 2; ++typeNum)
+        CreateSpriteFromType(position, useDoubleBattleCoords, types, typeNum, battler);
+}
+
+static bool32 UseDoubleBattleCoords(u32 position)
+{
+    if (!IsDoubleBattle())
+        return FALSE;
+
+    if ((position == B_POSITION_PLAYER_LEFT) && (gBattleMons[B_POSITION_PLAYER_RIGHT].species == SPECIES_NONE))
+        return FALSE;
+
+    if ((position == B_POSITION_OPPONENT_LEFT) && (gBattleMons[B_POSITION_OPPONENT_RIGHT].species == SPECIES_NONE))
+        return FALSE;
+
+    return TRUE;
+}
+
+static enum Type GetMonPublicType(enum BattlerId battlerId, u32 typeNum)
+{
+    struct Pokemon *mon = GetBattlerMon(battlerId);
+    enum Species monSpecies = GetMonData(mon,MON_DATA_SPECIES,NULL);
+    struct Pokemon *monIllusion;
+    enum Species illusionSpecies;
+
+    if (ShouldHideUncaughtType(monSpecies) || ShouldHideUnseenType(monSpecies))
+        return TYPE_MYSTERY;
+
+    monIllusion = GetIllusionMonPtr(battlerId);
+    illusionSpecies = GetMonData(monIllusion,MON_DATA_SPECIES,NULL);
+
+    if (GetActiveGimmick(battlerId) == GIMMICK_TERA)
+        return GetMonDefensiveTeraType(mon,monIllusion,battlerId,typeNum,illusionSpecies,monSpecies);
+
+    if (IsIllusionActiveAndTypeUnchanged(monIllusion,monSpecies, battlerId))
+        return GetSpeciesType(illusionSpecies, typeNum);
+
+    return gBattleMons[battlerId].types[typeNum];
+}
+
+static bool32 ShouldHideUncaughtType(enum Species species)
+{
+    if (B_SHOW_TYPES != SHOW_TYPES_CAUGHT)
+        return FALSE;
+
+    if (GetSetPokedexFlag(SpeciesToNationalPokedexNum(species), FLAG_GET_CAUGHT))
+        return FALSE;
+
+    return TRUE;
+}
+
+static bool32 ShouldHideUnseenType(enum Species species)
+{
+    if (B_SHOW_TYPES != SHOW_TYPES_SEEN)
+        return FALSE;
+
+    if (GetSetPokedexFlag(SpeciesToNationalPokedexNum(species), FLAG_GET_SEEN))
+        return FALSE;
+
+    return TRUE;
+}
+
+static enum Type GetMonDefensiveTeraType(struct Pokemon *mon, struct Pokemon *monIllusion, enum BattlerId battlerId, u32 typeNum, enum Species illusionSpecies, enum Species monSpecies)
+{
+    enum Type teraType = GetBattlerTeraType(battlerId);
+    enum Species targetSpecies;
+
+    if (teraType != TYPE_STELLAR)
+        return teraType;
+
+    targetSpecies = (monIllusion != NULL) ? illusionSpecies : monSpecies;
+
+    return GetSpeciesType(targetSpecies, typeNum);
+}
+
+static bool32 IsIllusionActiveAndTypeUnchanged(struct Pokemon *monIllusion, enum Species monSpecies, enum BattlerId battlerId)
+{
+    u32 typeNum;
+
+    if (monIllusion == NULL)
+        return FALSE;
+
+    for (typeNum = 0; typeNum < 2; typeNum++)
+        if (GetSpeciesType(monSpecies, typeNum) != gBattleMons[battlerId].types[typeNum])
+        return FALSE;
+
+    return TRUE;
+}
+
+static void CreateSpriteFromType(u32 position, bool32 useDoubleBattleCoords, enum Type types[], u32 typeNum, enum BattlerId battler)
+{
+    s32 x = 0, y = 0;
+
+    if (ShouldSkipSecondType(types, typeNum))
+        return;
+
+    SetTypeIconXY(&x, &y, position, useDoubleBattleCoords, typeNum);
+
+    CreateSpriteAndSetTypeSpriteAttributes(types[typeNum], x, y, position, battler, useDoubleBattleCoords);
+}
+
+static bool32 ShouldSkipSecondType(enum Type types[], u32 typeNum)
+{
+    if (!typeNum)
+        return FALSE;
+
+    if (types[0] != types[1])
+        return FALSE;
+
+    return TRUE;
+}
+
+static void SetTypeIconXY(s32* x, s32* y, u32 position, bool32 useDoubleBattleCoords, u32 typeNum)
+{
+    *x = sTypeIconPositions[position][useDoubleBattleCoords].x;
+    *y = sTypeIconPositions[position][useDoubleBattleCoords].y + (11 * typeNum);
+}
+
+static void CreateSpriteAndSetTypeSpriteAttributes(enum Type type, u32 x, u32 y, u32 position, enum BattlerId battler, bool32 useDoubleBattleCoords)
+{
+    struct Sprite* sprite;
+    const struct SpriteTemplate* spriteTemplate = gTypesInfo[type].useSecondTypeIconPalette ? &sSpriteTemplate_TypeIcons2 : &sSpriteTemplate_TypeIcons1;
+    u32 spriteId = CreateSpriteAtEndUnchecked(spriteTemplate, x, y, UCHAR_MAX);
+
+    if (spriteId == MAX_SPRITES)
+        return;
+
+    sprite = &gSprites[spriteId];
+    sprite->tMonPosition = position;
+    sprite->tBattlerId = battler;
+    sprite->tVerticalPosition = y;
+
+    sprite->hFlip = ShouldFlipTypeIcon(useDoubleBattleCoords, position, type);
+
+    StartSpriteAnim(sprite, type);
+}
+
+static bool32 ShouldFlipTypeIcon(bool32 useDoubleBattleCoords, u32 position, enum Type typeId)
+{
+    enum BattleSide side = (useDoubleBattleCoords) ? B_SIDE_OPPONENT : B_SIDE_PLAYER;
+
+    if (GetBattlerSide(GetBattlerAtPosition(position)) != side)
+        return FALSE;
+
+    return !gTypesInfo[typeId].isSpecialCaseType;
+}
+
+static void SpriteCB_TypeIcon(struct Sprite *sprite)
+{
+    u32 position = sprite->tMonPosition;
+    enum BattlerId battlerId = sprite->tBattlerId;
+    bool32 useDoubleBattleCoords = UseDoubleBattleCoords(GetBattlerAtPosition(position));
+
+    if (sprite->tHideIconTimer == NUM_FRAMES_HIDE_TYPE_ICON)
+    {
+        DestroyTypeIcon(sprite);
+        return;
+    }
+
+    if (ShouldHideTypeIcon(battlerId))
+    {
+        sprite->x += GetTypeIconHideMovement(useDoubleBattleCoords, position);
+        ++sprite->tHideIconTimer;
+        return;
+    }
+
+    sprite->x += GetTypeIconSlideMovement(useDoubleBattleCoords,position, sprite->x);
+    sprite->y = GetTypeIconBounceMovement(sprite->tVerticalPosition,position);
+}
+
+static const u32 typeIconTags[] =
+{
+    TYPE_ICON_TAG,
+    TYPE_ICON_TAG_2
+};
+
+static void DestroyTypeIcon(struct Sprite* sprite)
+{
+    u32 spriteId, tag;
+
+    DestroySpriteAndFreeResources(sprite);
+
+    for (spriteId = 0; spriteId < MAX_SPRITES; ++spriteId)
+    {
+        if (!gSprites[spriteId].inUse)
+            continue;
+
+        for (tag = 0; tag < 2; tag++)
+        {
+            if (gSprites[spriteId].template->paletteTag == typeIconTags[tag])
+                return;
+
+            if (gSprites[spriteId].template->tileTag == typeIconTags[tag])
+                return;
+        }
+    }
+
+    FreeAllTypeIconResources();
+}
+
+static void FreeAllTypeIconResources(void)
+{
+    u32 tag;
+
+    for (tag = 0; tag < 2; tag++)
+    {
+        FreeSpriteTilesByTag(typeIconTags[tag]);
+        FreeSpritePaletteByTag(typeIconTags[tag]);
+    }
+}
+
+static void (*const sShowTypesControllerFuncs[])(enum BattlerId battler) =
+{
+    PlayerHandleChooseMove,
+    HandleChooseMoveAfterDma3,
+    HandleInputChooseTarget,
+    HandleInputShowTargets,
+    HandleInputShowEntireFieldTargets,
+    HandleMoveSwitching,
+    HandleInputChooseMove,
+};
+
+
+static bool32 ShouldHideTypeIcon(enum BattlerId battlerId)
+{
+    u32 funcIndex;
+
+    for (funcIndex = 0; funcIndex < ARRAY_COUNT(sShowTypesControllerFuncs); funcIndex++)
+        if (gBattlerControllerFuncs[battlerId] == sShowTypesControllerFuncs[funcIndex])
+            return FALSE;
+
+    return TRUE;
+}
+
+static s32 GetTypeIconHideMovement(bool32 useDoubleBattleCoords, u32 position)
+{
+    if (useDoubleBattleCoords)
+    {
+        if (position == B_POSITION_PLAYER_LEFT || position == B_POSITION_PLAYER_RIGHT)
+            return 1;
+        else
+            return -1;
+    }
+
+    if (position == B_POSITION_PLAYER_LEFT)
+        return -1;
+    else
+        return 1;
+}
+
+static s32 GetTypeIconSlideMovement(bool32 useDoubleBattleCoords, u32 position, s32 xPos)
+{
+    if (useDoubleBattleCoords)
+    {
+        switch (position)
+        {
+        case B_POSITION_PLAYER_LEFT:
+        case B_POSITION_PLAYER_RIGHT:
+            if (xPos > sTypeIconPositions[position][useDoubleBattleCoords].x - 10)
+                return -1;
+            break;
+        default:
+        case B_POSITION_OPPONENT_LEFT:
+        case B_POSITION_OPPONENT_RIGHT:
+            if (xPos < sTypeIconPositions[position][useDoubleBattleCoords].x + 10)
+                return 1;
+            break;
+        }
+        return 0;
+    }
+
+    if (position == B_POSITION_PLAYER_LEFT)
+    {
+        if (xPos < sTypeIconPositions[position][useDoubleBattleCoords].x + 10)
+            return 1;
+    }
+    else
+    {
+        if (xPos > sTypeIconPositions[position][useDoubleBattleCoords].x - 10)
+            return -1;
+    }
+    return 0;
+}
+
+static s32 GetTypeIconBounceMovement(s32 originalY, u32 position)
+{
+    struct Sprite *healthbox = &gSprites[gHealthboxSpriteIds[GetBattlerAtPosition(position)]];
+    return originalY + healthbox->y2;
+}
+
+=== include/constants/teaching_types.h ===
+#ifndef GUARD_CONSTANTS_TEACHING_TYPES_H
+#define GUARD_CONSTANTS_TEACHING_TYPES_H
+
+/*
+Teaching Types are not used directly by the ROM but they are used by
+make_teachables.py to generate teachable learnsets. To save ROM space, the info is
+stored in 1 bit and the python script reads the name of the define.
+This means we can have multiple "modes" that define to 1.
+You can add additional teaching types but they would need to be described in the
+python script.
+*/
+
+
+/* DEFAULT_LEARNING
+Vanilla uses: most Pokémon
+Allow a Pokémon to learn all universal moves
+*/
+#define DEFAULT_LEARNING    0
+
+/* TM_ILLITERATE
+Vanilla uses: Pokémon with "gimmick" moveset (Ditto, Smeargle, Magikarp, ...)
+Pokemon can't learn any universal moves (unless it was added to their teachable learnset)
+*/
+#define TM_ILLITERATE       1
+
+/* ALL_TEACHABLES
+Vanilla uses: Mew
+Allows a Pokémon to learn almost every teachable move (whether from TM or tutors)
+Some moves are excluded, they are listed in SignatureTeachables
+*/
+#define ALL_TEACHABLES      1
+
+
+#endif  // GUARD_CONSTANTS_TEACHING_TYPES_H
+
+=== include/constants/map_types.h ===
+#ifndef GUARD_CONSTANTS_MAP_TYPES_H
+#define GUARD_CONSTANTS_MAP_TYPES_H
+
+enum MapType
+{
+    MAP_TYPE_NONE,
+    MAP_TYPE_TOWN,
+    MAP_TYPE_CITY,
+    MAP_TYPE_ROUTE,
+    MAP_TYPE_UNDERGROUND,
+    MAP_TYPE_UNDERWATER,
+    MAP_TYPE_OCEAN_ROUTE,
+    MAP_TYPE_UNKNOWN, // Not used by any map.
+    MAP_TYPE_INDOOR,
+    MAP_TYPE_SECRET_BASE,
+};
+
+enum MapBattleScene
+{
+    MAP_BATTLE_SCENE_NORMAL,
+    MAP_BATTLE_SCENE_GYM,
+    MAP_BATTLE_SCENE_MAGMA,
+    MAP_BATTLE_SCENE_AQUA,
+    MAP_BATTLE_SCENE_SIDNEY,
+    MAP_BATTLE_SCENE_PHOEBE,
+    MAP_BATTLE_SCENE_GLACIA,
+    MAP_BATTLE_SCENE_DRAKE,
+    MAP_BATTLE_SCENE_FRONTIER,
+};
+
+#define MAP_BATTLE_SCENE_INDOOR_1 MAP_BATTLE_SCENE_NORMAL
+#define MAP_BATTLE_SCENE_INDOOR_2 MAP_BATTLE_SCENE_NORMAL
+#define MAP_BATTLE_SCENE_LORELEI  MAP_BATTLE_SCENE_NORMAL
+#define MAP_BATTLE_SCENE_BRUNO    MAP_BATTLE_SCENE_NORMAL
+#define MAP_BATTLE_SCENE_AGATHA   MAP_BATTLE_SCENE_NORMAL
+#define MAP_BATTLE_SCENE_LANCE    MAP_BATTLE_SCENE_NORMAL
+#define MAP_BATTLE_SCENE_LINK     MAP_BATTLE_SCENE_NORMAL
+
+#define FLOOR_ROOFTOP  127
+
+#endif  // GUARD_CONSTANTS_MAP_TYPES_H
+
+=== include/constants/trainer_types.h ===
+#ifndef GUARD_CONSTANTS_TRAINER_TYPES_H
+#define GUARD_CONSTANTS_TRAINER_TYPES_H
+
+#define TRAINER_TYPE_NONE               0
+#define TRAINER_TYPE_NORMAL             1
+#define TRAINER_TYPE_SINGLE_TRAINER     2 // Same as normal but prevents a second trainer from approaching (makes B2B battles possible)
+#define TRAINER_TYPE_SEE_ALL_DIRECTIONS 3
+#define TRAINER_TYPE_BURIED             4
+#define TRAINER_TYPE_OW_WILD_ENCOUNTER  0xFF
+
+#endif  // GUARD_CONSTANTS_TRAINER_TYPES_H
+
+=== include/constants/form_change_types.h ===
+#ifndef GUARD_CONSTANTS_FORM_CHANGE_TYPES_H
+#define GUARD_CONSTANTS_FORM_CHANGE_TYPES_H
+
+// FORM_CHANGE_BATTLE_HP_PERCENT_TURN_END / FORM_CHANGE_BATTLE_HP_PERCENT_SEND_OUT param2 arguments
+enum FormChangeBattleHPPercentArguments
+{
+    HP_HIGHER_THAN = 1,
+    HP_LOWER_EQ_THAN,
+};
+// FORM_CHANGE_MOVE param2 Arguments
+enum FormChangeMoveArguments
+{
+    WHEN_LEARNED,
+    WHEN_FORGOTTEN,
+};
+// FORM_CHANGE_ITEM_USE param2 Arguments
+enum FormChangeItemUseArguments
+{
+    DAY = 1,
+    NIGHT,
+};
+// FORM_CHANGE_FAINT param2 Arguments
+enum FormChangeFaintedArguments
+{
+    REVERT_FORM_AFTER_FAINTING_IN_BATTLE,
+    DONT_REVERT_FORM_AFTER_FAINTING_IN_BATTLE,
+};
+
+#define FUSION_TERMINATOR                       0xFF
+
+enum FormChanges
+{
+    FORM_CHANGE_TERMINATOR,
+    // Form change that activates when the specified item is given to or taken from the selected Pokémon.
+    // param1: item to hold.
+    // param2: ability to check for, optional.
+    FORM_CHANGE_ITEM_HOLD,
+    // Form change that activates when the item is used on the selected Pokémon.
+    // param1: item to use
+    // param2: time of day to check, optional.
+    // - DAY if Form change that activates in the daytime.
+    // - NIGHT if Form change that activates at nighttime.
+    // - 0 if irrelevant, but param3 is necessary.
+    // param3: illegal statuses to have, optional.
+    FORM_CHANGE_ITEM_USE,
+    // TODO: Form change that activates when the Pokémon learns or forgets the move.
+    // param1: move to check for
+    // param2:
+    // - WHEN_LEARNED if Form change that activates when move is forgotten
+    // - WHEN_FORGOTTEN if Form change that activates when move is learned
+    FORM_CHANGE_MOVE,
+    // Form change that activates when the Pokémon is withdrawn from the PC or Daycare.
+    // - No parameters.
+    FORM_CHANGE_WITHDRAW,
+    // Form change that activates when the Pokémon faints, either in battle or in the overworld by poison.
+    // param1:
+    // - REVERT_FORM_AFTER_FAINTING_IN_BATTLE if the Form should revert upon fainting in battle
+    // - DONT_REVERT_FORM_AFTER_FAINTING_IN_BATTLE if the Form should not revert upon fainting in battle (relevant for Revival Blessing)
+    FORM_CHANGE_FAINT,
+    // Form change that activates when the Pokémon is sent out at the beginning of a battle
+    // param1: item to hold, optional
+    // param2: a move that will be replaced, optional
+    // param3: a new move to replace it with, optional
+    FORM_CHANGE_BEGIN_BATTLE,
+    // Form change that activates at the end of a battle. If species is not specified and it's on the player's side, it will try to use the value saved in gBattleStruct->partyState[x][y].changedSpecies from a previous form change.
+    // param1: item to hold, optional
+    // param2: a move that will be replaced, optional
+    // param3: a new move to replace it with, optional
+    FORM_CHANGE_END_BATTLE,
+    // Form change that activates at the end of a battle based on the environment if it participated in the battle and hasn't fainted. Takes priority over FORM_CHANGE_END_BATTLE.
+    // param1: battle environment to check.
+    FORM_CHANGE_END_BATTLE_ENVIRONMENT,
+    // Form change that activates when the Pokémon is switched out in battle.
+    // param1: (optional) ability to check
+    FORM_CHANGE_BATTLE_SWITCH_OUT,
+    // Form change that activates when the Pokémon is switched-in in battle.
+    // This form change happens before other abilities like Neutralizing Gas.
+    // param1: ability to check
+    FORM_CHANGE_BATTLE_SWITCH_IN,
+    // Form change that activates when the Pokémon's HP % passes a certain threshold.
+    // param1: Ability to check.
+    // param2: HP comparer
+    // - HP_HIGHER_THAN if the form triggers when the current HP is higher than the specified threshold.
+    // - HP_LOWER_EQ_THAN if the form triggers when the current HP is lower or equal than the specified threshold.
+    // param3: HP percentage threshold.
+    // param4: (optional) Minimum level to do form change
+    FORM_CHANGE_BATTLE_HP_PERCENT_TURN_END,
+    // Form change that activates when the Pokémon's HP % passes a certain threshold when sent out into battle.
+    // param1: Ability to check.
+    // param2: HP comparer
+    // - HP_HIGHER_THAN if the form triggers when the current HP is higher than the specified threshold.
+    // - HP_LOWER_EQ_THAN if the form triggers when the current HP is lower or equal than the specified threshold.
+    // param3: HP percentage threshold.
+    // param4: (optional) Minimum level to do form change
+    FORM_CHANGE_BATTLE_HP_PERCENT_SEND_OUT,
+    // Form change that activates when the Pokémon's HP % passes a certain threshold when using a move.
+    // param1: Ability to check.
+    // param2: HP comparer
+    // - HP_HIGHER_THAN if the form triggers when the current HP is higher than the specified threshold.
+    // - HP_LOWER_EQ_THAN if the form triggers when the current HP is lower or equal than the specified threshold.
+    // param3: HP percentage threshold.
+    // param4: Move used.
+    FORM_CHANGE_BATTLE_HP_PERCENT_DURING_MOVE,
+    // Form change that activates when the mon has the defined item.
+    // If it's on the player's side, it also requires ITEM_MEGA_RING in the user's bag and for the player to trigger it by pressing START before selecting a move.
+    // param1: item to hold.
+    FORM_CHANGE_BATTLE_MEGA_EVOLUTION_ITEM,
+    // Form change that activates when the mon has the defined move.
+    // If it's on the player's side, it also requires ITEM_MEGA_RING in the user's bag and for the player to trigger it by pressing START before selecting a move.
+    // param1: move to have.
+    FORM_CHANGE_BATTLE_MEGA_EVOLUTION_MOVE,
+    // Form change that activates automatically when entering battle with the specified item.
+    // If the item is a Red Orb, it uses the Omega Symbol for the animation and icon. Otherwise, it defaults to the Alpha symbol.
+    // The battle indicator icon is based on the species, with Primal Groudon's as Omega and otherwise being Alpha.
+    // param1: item to hold.
+    FORM_CHANGE_BATTLE_PRIMAL_REVERSION,
+    // Form change that activates when a specific weather is set during battle.
+    // param1: weather to check
+    // param2: (optional) revert if specified ability is lost
+    FORM_CHANGE_BATTLE_WEATHER,
+    // Form change that activates automatically when the turn ends.
+    // param1: ability to check.
+    FORM_CHANGE_BATTLE_TURN_END,
+    // Form change that activates when the mon has the defined item.
+    // If it's on the player's side, it also requires for the player to trigger it by pressing START before selecting a move.
+    // param1: item to hold.
+    FORM_CHANGE_BATTLE_ULTRA_BURST,
+    // Form change that activates when the mon Dynamaxes.
+    // - No parameters
+    FORM_CHANGE_BATTLE_GIGANTAMAX,
+    // Form change that activates at a certain time of day in the overworld automatically.
+    // param1: time of day to check.
+    // - DAY if Form change that activates in the daytime.
+    // - NIGHT if Form change that activates at nighttime.
+    FORM_CHANGE_TIME_OF_DAY,
+    // Form change that depends on a multichoice (e.g. Rotom Catalog).
+    // param1: multichoice list (starting at 0).
+    FORM_CHANGE_ITEM_USE_MULTICHOICE,
+    // Form change that activates when inflicted with a specific status
+    // param1: status
+    FORM_CHANGE_STATUS,
+    // Form change that activates after receiving an attack.
+    // param1: ability
+    // param2: move category to check
+    FORM_CHANGE_BATTLE_HIT_BY_MOVE_CATEGORY,
+    // Form change that activates after hitting itself in confusion.
+    // param1: ability
+    FORM_CHANGE_BATTLE_HIT_BY_CONFUSION_SELF_DMG,
+    // Form change that activates when terastallized as as a specific type
+    // param1: tera type
+    FORM_CHANGE_BATTLE_TERASTALLIZATION,
+    // Form change that activates at midnight after a certain amount of days has passed.
+    // Adding this form change will automatically make the countdown start as soon the Pokémon changes into a species other than the one specified for this form change.
+    // param1: amount of days
+    FORM_CHANGE_DAYS_PASSED,
+    // Form change that activates before using a move.
+    // param1: move to check
+    // param2: ability to check, optional
+    FORM_CHANGE_BATTLE_BEFORE_MOVE,
+    // Form change that activates after using a move.
+    // param1: move to check
+    FORM_CHANGE_BATTLE_AFTER_MOVE,
+    // Form change that activates when Battle Bond is triggered.
+    // param1: ability to check
+    FORM_CHANGE_BATTLE_BOND,
+    // Form change that activates before using a specific move category.
+    // param1: move category to check
+    // param2: ability to check, optional
+    FORM_CHANGE_BATTLE_BEFORE_MOVE_CATEGORY,
+    // Form change that activates when overworld weather changes.
+    // param1: weather to check.
+    FORM_CHANGE_OVERWORLD_WEATHER,
+    // Form change that activates when the Pokémon is deposited into the PC or Daycare.
+    FORM_CHANGE_DEPOSIT,
+    // Form change for Minior, which appears unchanged when encountered in the wild
+    FORM_CHANGE_BEGIN_WILD_ENCOUNTER,
+};
+
+#endif // GUARD_CONSTANTS_FORM_CHANGE_TYPES_H
+
+=== include/constants/abilities.h ===
+#ifndef GUARD_CONSTANTS_ABILITIES_H
+#define GUARD_CONSTANTS_ABILITIES_H
+
+enum __attribute__((packed)) Ability
+{
+    ABILITY_NONE = 0,
+    ABILITY_STENCH = 1,
+    ABILITY_DRIZZLE = 2,
+    ABILITY_SPEED_BOOST = 3,
+    ABILITY_BATTLE_ARMOR = 4,
+    ABILITY_STURDY = 5,
+    ABILITY_DAMP = 6,
+    ABILITY_LIMBER = 7,
+    ABILITY_SAND_VEIL = 8,
+    ABILITY_STATIC = 9,
+    ABILITY_VOLT_ABSORB = 10,
+    ABILITY_WATER_ABSORB = 11,
+    ABILITY_OBLIVIOUS = 12,
+    ABILITY_CLOUD_NINE = 13,
+    ABILITY_COMPOUND_EYES = 14,
+    ABILITY_INSOMNIA = 15,
+    ABILITY_COLOR_CHANGE = 16,
+    ABILITY_IMMUNITY = 17,
+    ABILITY_FLASH_FIRE = 18,
+    ABILITY_SHIELD_DUST = 19,
+    ABILITY_OWN_TEMPO = 20,
+    ABILITY_SUCTION_CUPS = 21,
+    ABILITY_INTIMIDATE = 22,
+    ABILITY_SHADOW_TAG = 23,
+    ABILITY_ROUGH_SKIN = 24,
+    ABILITY_WONDER_GUARD = 25,
+    ABILITY_LEVITATE = 26,
+    ABILITY_EFFECT_SPORE = 27,
+    ABILITY_SYNCHRONIZE = 28,
+    ABILITY_CLEAR_BODY = 29,
+    ABILITY_NATURAL_CURE = 30,
+    ABILITY_LIGHTNING_ROD = 31,
+    ABILITY_SERENE_GRACE = 32,
+    ABILITY_SWIFT_SWIM = 33,
+    ABILITY_CHLOROPHYLL = 34,
+    ABILITY_ILLUMINATE = 35,
+    ABILITY_TRACE = 36,
+    ABILITY_HUGE_POWER = 37,
+    ABILITY_POISON_POINT = 38,
+    ABILITY_INNER_FOCUS = 39,
+    ABILITY_MAGMA_ARMOR = 40,
+    ABILITY_WATER_VEIL = 41,
+    ABILITY_MAGNET_PULL = 42,
+    ABILITY_SOUNDPROOF = 43,
+    ABILITY_RAIN_DISH = 44,
+    ABILITY_SAND_STREAM = 45,
+    ABILITY_PRESSURE = 46,
+    ABILITY_THICK_FAT = 47,
+    ABILITY_EARLY_BIRD = 48,
+    ABILITY_FLAME_BODY = 49,
+    ABILITY_RUN_AWAY = 50,
+    ABILITY_KEEN_EYE = 51,
+    ABILITY_HYPER_CUTTER = 52,
+    ABILITY_PICKUP = 53,
+    ABILITY_TRUANT = 54,
+    ABILITY_HUSTLE = 55,
+    ABILITY_CUTE_CHARM = 56,
+    ABILITY_PLUS = 57,
+    ABILITY_MINUS = 58,
+    ABILITY_FORECAST = 59,
+    ABILITY_STICKY_HOLD = 60,
+    ABILITY_SHED_SKIN = 61,
+    ABILITY_GUTS = 62,
+    ABILITY_MARVEL_SCALE = 63,
+    ABILITY_LIQUID_OOZE = 64,
+    ABILITY_OVERGROW = 65,
+    ABILITY_BLAZE = 66,
+    ABILITY_TORRENT = 67,
+    ABILITY_SWARM = 68,
+    ABILITY_ROCK_HEAD = 69,
+    ABILITY_DROUGHT = 70,
+    ABILITY_ARENA_TRAP = 71,
+    ABILITY_VITAL_SPIRIT = 72,
+    ABILITY_WHITE_SMOKE = 73,
+    ABILITY_PURE_POWER = 74,
+    ABILITY_SHELL_ARMOR = 75,
+    ABILITY_AIR_LOCK = 76,
+    ABILITIES_COUNT_GEN3,
+
+    // Gen 4
+    ABILITY_TANGLED_FEET = ABILITIES_COUNT_GEN3,
+    ABILITY_MOTOR_DRIVE = 78,
+    ABILITY_RIVALRY = 79,
+    ABILITY_STEADFAST = 80,
+    ABILITY_SNOW_CLOAK = 81,
+    ABILITY_GLUTTONY = 82,
+    ABILITY_ANGER_POINT = 83,
+    ABILITY_UNBURDEN = 84,
+    ABILITY_HEATPROOF = 85,
+    ABILITY_SIMPLE = 86,
+    ABILITY_DRY_SKIN = 87,
+    ABILITY_DOWNLOAD = 88,
+    ABILITY_IRON_FIST = 89,
+    ABILITY_POISON_HEAL = 90,
+    ABILITY_ADAPTABILITY = 91,
+    ABILITY_SKILL_LINK = 92,
+    ABILITY_HYDRATION = 93,
+    ABILITY_SOLAR_POWER = 94,
+    ABILITY_QUICK_FEET = 95,
+    ABILITY_NORMALIZE = 96,
+    ABILITY_SNIPER = 97,
+    ABILITY_MAGIC_GUARD = 98,
+    ABILITY_NO_GUARD = 99,
+    ABILITY_STALL = 100,
+    ABILITY_TECHNICIAN = 101,
+    ABILITY_LEAF_GUARD = 102,
+    ABILITY_KLUTZ = 103,
+    ABILITY_MOLD_BREAKER = 104,
+    ABILITY_SUPER_LUCK = 105,
+    ABILITY_AFTERMATH = 106,
+    ABILITY_ANTICIPATION = 107,
+    ABILITY_FOREWARN = 108,
+    ABILITY_UNAWARE = 109,
+    ABILITY_TINTED_LENS = 110,
+    ABILITY_FILTER = 111,
+    ABILITY_SLOW_START = 112,
+    ABILITY_SCRAPPY = 113,
+    ABILITY_STORM_DRAIN = 114,
+    ABILITY_ICE_BODY = 115,
+    ABILITY_SOLID_ROCK = 116,
+    ABILITY_SNOW_WARNING = 117,
+    ABILITY_HONEY_GATHER = 118,
+    ABILITY_FRISK = 119,
+    ABILITY_RECKLESS = 120,
+    ABILITY_MULTITYPE = 121,
+    ABILITY_FLOWER_GIFT = 122,
+    ABILITY_BAD_DREAMS = 123,
+    ABILITIES_COUNT_GEN4,
+
+    // Gen 5
+    ABILITY_PICKPOCKET = ABILITIES_COUNT_GEN4,
+    ABILITY_SHEER_FORCE = 125,
+    ABILITY_CONTRARY = 126,
+    ABILITY_UNNERVE = 127,
+    ABILITY_DEFIANT = 128,
+    ABILITY_DEFEATIST = 129,
+    ABILITY_CURSED_BODY = 130,
+    ABILITY_HEALER = 131,
+    ABILITY_FRIEND_GUARD = 132,
+    ABILITY_WEAK_ARMOR = 133,
+    ABILITY_HEAVY_METAL = 134,
+    ABILITY_LIGHT_METAL = 135,
+    ABILITY_MULTISCALE = 136,
+    ABILITY_TOXIC_BOOST = 137,
+    ABILITY_FLARE_BOOST = 138,
+    ABILITY_HARVEST = 139,
+    ABILITY_TELEPATHY = 140,
+    ABILITY_MOODY = 141,
+    ABILITY_OVERCOAT = 142,
+    ABILITY_POISON_TOUCH = 143,
+    ABILITY_REGENERATOR = 144,
+    ABILITY_BIG_PECKS = 145,
+    ABILITY_SAND_RUSH = 146,
+    ABILITY_WONDER_SKIN = 147,
+    ABILITY_ANALYTIC = 148,
+    ABILITY_ILLUSION = 149,
+    ABILITY_IMPOSTER = 150,
+    ABILITY_INFILTRATOR = 151,
+    ABILITY_MUMMY = 152,
+    ABILITY_MOXIE = 153,
+    ABILITY_JUSTIFIED = 154,
+    ABILITY_RATTLED = 155,
+    ABILITY_MAGIC_BOUNCE = 156,
+    ABILITY_SAP_SIPPER = 157,
+    ABILITY_PRANKSTER = 158,
+    ABILITY_SAND_FORCE = 159,
+    ABILITY_IRON_BARBS = 160,
+    ABILITY_ZEN_MODE = 161,
+    ABILITY_VICTORY_STAR = 162,
+    ABILITY_TURBOBLAZE = 163,
+    ABILITY_TERAVOLT = 164,
+    ABILITIES_COUNT_GEN5,
+
+    // Gen 6
+    ABILITY_AROMA_VEIL = ABILITIES_COUNT_GEN5,
+    ABILITY_FLOWER_VEIL = 166,
+    ABILITY_CHEEK_POUCH = 167,
+    ABILITY_PROTEAN = 168,
+    ABILITY_FUR_COAT = 169,
+    ABILITY_MAGICIAN = 170,
+    ABILITY_BULLETPROOF = 171,
+    ABILITY_COMPETITIVE = 172,
+    ABILITY_STRONG_JAW = 173,
+    ABILITY_REFRIGERATE = 174,
+    ABILITY_SWEET_VEIL = 175,
+    ABILITY_STANCE_CHANGE = 176,
+    ABILITY_GALE_WINGS = 177,
+    ABILITY_MEGA_LAUNCHER = 178,
+    ABILITY_GRASS_PELT = 179,
+    ABILITY_SYMBIOSIS = 180,
+    ABILITY_TOUGH_CLAWS = 181,
+    ABILITY_PIXILATE = 182,
+    ABILITY_GOOEY = 183,
+    ABILITY_AERILATE = 184,
+    ABILITY_PARENTAL_BOND = 185,
+    ABILITY_DARK_AURA = 186,
+    ABILITY_FAIRY_AURA = 187,
+    ABILITY_AURA_BREAK = 188,
+    ABILITY_PRIMORDIAL_SEA = 189,
+    ABILITY_DESOLATE_LAND = 190,
+    ABILITY_DELTA_STREAM = 191,
+    ABILITIES_COUNT_GEN6,
+
+    // Gen 7
+    ABILITY_STAMINA = ABILITIES_COUNT_GEN6,
+    ABILITY_WIMP_OUT = 193,
+    ABILITY_EMERGENCY_EXIT = 194,
+    ABILITY_WATER_COMPACTION = 195,
+    ABILITY_MERCILESS = 196,
+    ABILITY_SHIELDS_DOWN = 197,
+    ABILITY_STAKEOUT = 198,
+    ABILITY_WATER_BUBBLE = 199,
+    ABILITY_STEELWORKER = 200,
+    ABILITY_BERSERK = 201,
+    ABILITY_SLUSH_RUSH = 202,
+    ABILITY_LONG_REACH = 203,
+    ABILITY_LIQUID_VOICE = 204,
+    ABILITY_TRIAGE = 205,
+    ABILITY_GALVANIZE = 206,
+    ABILITY_SURGE_SURFER = 207,
+    ABILITY_SCHOOLING = 208,
+    ABILITY_DISGUISE = 209,
+    ABILITY_BATTLE_BOND = 210,
+    ABILITY_POWER_CONSTRUCT = 211,
+    ABILITY_CORROSION = 212,
+    ABILITY_COMATOSE = 213,
+    ABILITY_QUEENLY_MAJESTY = 214,
+    ABILITY_INNARDS_OUT = 215,
+    ABILITY_DANCER = 216,
+    ABILITY_BATTERY = 217,
+    ABILITY_FLUFFY = 218,
+    ABILITY_DAZZLING = 219,
+    ABILITY_SOUL_HEART = 220,
+    ABILITY_TANGLING_HAIR = 221,
+    ABILITY_RECEIVER = 222,
+    ABILITY_POWER_OF_ALCHEMY = 223,
+    ABILITY_BEAST_BOOST = 224,
+    ABILITY_RKS_SYSTEM = 225,
+    ABILITY_ELECTRIC_SURGE = 226,
+    ABILITY_PSYCHIC_SURGE = 227,
+    ABILITY_MISTY_SURGE = 228,
+    ABILITY_GRASSY_SURGE = 229,
+    ABILITY_FULL_METAL_BODY = 230,
+    ABILITY_SHADOW_SHIELD = 231,
+    ABILITY_PRISM_ARMOR = 232,
+    ABILITY_NEUROFORCE = 233,
+    ABILITIES_COUNT_GEN7,
+
+    // Gen 8
+    ABILITY_INTREPID_SWORD = ABILITIES_COUNT_GEN7,
+    ABILITY_DAUNTLESS_SHIELD = 235,
+    ABILITY_LIBERO = 236,
+    ABILITY_BALL_FETCH = 237,
+    ABILITY_COTTON_DOWN = 238,
+    ABILITY_PROPELLER_TAIL = 239,
+    ABILITY_MIRROR_ARMOR = 240,
+    ABILITY_GULP_MISSILE = 241,
+    ABILITY_STALWART = 242,
+    ABILITY_STEAM_ENGINE = 243,
+    ABILITY_PUNK_ROCK = 244,
+    ABILITY_SAND_SPIT = 245,
+    ABILITY_ICE_SCALES = 246,
+    ABILITY_RIPEN = 247,
+    ABILITY_ICE_FACE = 248,
+    ABILITY_POWER_SPOT = 249,
+    ABILITY_MIMICRY = 250,
+    ABILITY_SCREEN_CLEANER = 251,
+    ABILITY_STEELY_SPIRIT = 252,
+    ABILITY_PERISH_BODY = 253,
+    ABILITY_WANDERING_SPIRIT = 254,
+    ABILITY_GORILLA_TACTICS = 255,
+    ABILITY_NEUTRALIZING_GAS = 256,
+    ABILITY_PASTEL_VEIL = 257,
+    ABILITY_HUNGER_SWITCH = 258,
+    ABILITY_QUICK_DRAW = 259,
+    ABILITY_UNSEEN_FIST = 260,
+    ABILITY_CURIOUS_MEDICINE = 261,
+    ABILITY_TRANSISTOR = 262,
+    ABILITY_DRAGONS_MAW = 263,
+    ABILITY_CHILLING_NEIGH = 264,
+    ABILITY_GRIM_NEIGH = 265,
+    ABILITY_AS_ONE_ICE_RIDER = 266,
+    ABILITY_AS_ONE_SHADOW_RIDER = 267,
+    ABILITIES_COUNT_GEN8,
+
+    // Gen 9
+    ABILITY_LINGERING_AROMA = ABILITIES_COUNT_GEN8,
+    ABILITY_SEED_SOWER = 269,
+    ABILITY_THERMAL_EXCHANGE = 270,
+    ABILITY_ANGER_SHELL = 271,
+    ABILITY_PURIFYING_SALT = 272,
+    ABILITY_WELL_BAKED_BODY = 273,
+    ABILITY_WIND_RIDER = 274,
+    ABILITY_GUARD_DOG = 275,
+    ABILITY_ROCKY_PAYLOAD = 276,
+    ABILITY_WIND_POWER = 277,
+    ABILITY_ZERO_TO_HERO = 278,
+    ABILITY_COMMANDER = 279,
+    ABILITY_ELECTROMORPHOSIS = 280,
+    ABILITY_PROTOSYNTHESIS = 281,
+    ABILITY_QUARK_DRIVE = 282,
+    ABILITY_GOOD_AS_GOLD = 283,
+    ABILITY_VESSEL_OF_RUIN = 284,
+    ABILITY_SWORD_OF_RUIN = 285,
+    ABILITY_TABLETS_OF_RUIN = 286,
+    ABILITY_BEADS_OF_RUIN = 287,
+    ABILITY_ORICHALCUM_PULSE = 288,
+    ABILITY_HADRON_ENGINE = 289,
+    ABILITY_OPPORTUNIST = 290,
+    ABILITY_CUD_CHEW = 291,
+    ABILITY_SHARPNESS = 292,
+    ABILITY_SUPREME_OVERLORD = 293,
+    ABILITY_COSTAR = 294,
+    ABILITY_TOXIC_DEBRIS = 295,
+    ABILITY_ARMOR_TAIL = 296,
+    ABILITY_EARTH_EATER = 297,
+    ABILITY_MYCELIUM_MIGHT = 298,
+    ABILITY_HOSPITALITY = 299,
+    ABILITY_MINDS_EYE = 300,
+    ABILITY_EMBODY_ASPECT_TEAL_MASK = 301,
+    ABILITY_EMBODY_ASPECT_HEARTHFLAME_MASK = 302,
+    ABILITY_EMBODY_ASPECT_WELLSPRING_MASK = 303,
+    ABILITY_EMBODY_ASPECT_CORNERSTONE_MASK = 304,
+    ABILITY_TOXIC_CHAIN = 305,
+    ABILITY_SUPERSWEET_SYRUP = 306,
+    ABILITY_TERA_SHIFT = 307,
+    ABILITY_TERA_SHELL = 308,
+    ABILITY_TERAFORM_ZERO = 309,
+    ABILITY_POISON_PUPPETEER = 310,
+    ABILITY_PIERCING_DRILL = 311,
+    ABILITY_DRAGONIZE = 312,
+    ABILITY_EELEVATE = 313,
+    ABILITY_314 = 314,
+    ABILITY_MEGA_SOL = 315,
+    ABILITY_FIRE_MANE = 316,
+    ABILITY_317 = 317,
+    ABILITY_SPICY_SPRAY = 318,
+    ABILITY_AURA_GUARD = 319,
+    ABILITY_SPECIAL_ORDER = 320,
+    ABILITIES_COUNT_GEN9,
+    ABILITIES_COUNT = ABILITIES_COUNT_GEN9,
+};
+
+#endif  // GUARD_CONSTANTS_ABILITIES_H
+
+=== include/constants/battle_move_effects.h ===
+#ifndef GUARD_CONSTANTS_BATTLE_MOVE_EFFECTS_H
+#define GUARD_CONSTANTS_BATTLE_MOVE_EFFECTS_H
+
+enum  BattleMoveEffects
+{
+    EFFECT_PLACEHOLDER,
+    EFFECT_HIT,
+    EFFECT_STAT_CHANGE,
+    EFFECT_DEFENSE_CURL,
+    EFFECT_MINIMIZE,
+    EFFECT_AUTOTOMIZE,
+    EFFECT_NON_VOLATILE_STATUS,
+    EFFECT_TERRAIN_BOOST,
+    EFFECT_DREAM_EATER, // Same as EFFECT_ABSORB but it can only be used on sleeping targets
+    EFFECT_MIRROR_MOVE,
+    EFFECT_HAZE,
+    EFFECT_BIDE,
+    EFFECT_ROAR,
+    EFFECT_CONVERSION,
+    EFFECT_RESTORE_HP,
+    EFFECT_LIGHT_SCREEN,
+    EFFECT_REST,
+    EFFECT_OHKO,
+    EFFECT_FUSION_COMBO,
+    EFFECT_FIXED_PERCENT_DAMAGE,
+    EFFECT_FIXED_HP_DAMAGE,
+    EFFECT_HEAL_BLOCK,
+    EFFECT_RECOIL_IF_MISS,
+    EFFECT_MIST,
+    EFFECT_FOCUS_ENERGY,
+    EFFECT_CONFUSE,
+    EFFECT_TRANSFORM,
+    EFFECT_REFLECT,
+    EFFECT_TWO_TURNS_ATTACK,
+    EFFECT_SUBSTITUTE,
+    EFFECT_MIMIC,
+    EFFECT_METRONOME,
+    EFFECT_LEECH_SEED,
+    EFFECT_DO_NOTHING,
+    EFFECT_HOLD_HANDS,
+    EFFECT_CELEBRATE,
+    EFFECT_HAPPY_HOUR,
+    EFFECT_DISABLE,
+    EFFECT_LEVEL_DAMAGE,
+    EFFECT_PSYWAVE,
+    EFFECT_REFLECT_DAMAGE,
+    EFFECT_ENCORE,
+    EFFECT_PAIN_SPLIT,
+    EFFECT_SNORE,
+    EFFECT_CONVERSION_2,
+    EFFECT_LOCK_ON,
+    EFFECT_SKETCH,
+    EFFECT_SLEEP_TALK,
+    EFFECT_DESTINY_BOND,
+    EFFECT_FLAIL,
+    EFFECT_SPITE,
+    EFFECT_FALSE_SWIPE,
+    EFFECT_HEAL_BELL,
+    EFFECT_TRIPLE_KICK,
+    EFFECT_MEAN_LOOK,
+    EFFECT_NIGHTMARE,
+    EFFECT_CURSE,
+    EFFECT_HEALING_WISH,
+    EFFECT_LUNAR_DANCE, // Same as EFFECT_HEALING_WISH, but also heals PP.
+    EFFECT_PROTECT,
+    EFFECT_SPIKES,
+    EFFECT_FORESIGHT,
+    EFFECT_PERISH_SONG,
+    EFFECT_ENDURE,
+    EFFECT_ROLLOUT,
+    EFFECT_SWAGGER,
+    EFFECT_FURY_CUTTER,
+    EFFECT_ATTRACT,
+    EFFECT_RETURN,
+    EFFECT_PRESENT,
+    EFFECT_FRUSTRATION,
+    EFFECT_SAFEGUARD,
+    EFFECT_MAGNITUDE,
+    EFFECT_BATON_PASS,
+    EFFECT_PURSUIT,
+    EFFECT_CAPTIVATE,
+    EFFECT_MORNING_SUN,
+    EFFECT_SYNTHESIS,
+    EFFECT_MOONLIGHT,
+    EFFECT_HIDDEN_POWER,
+    EFFECT_WEATHER,
+    EFFECT_FELL_STINGER,
+    EFFECT_STAT_CHANGE_HALF_HP, // HP is reduced after stat change.
+    EFFECT_BELLY_DRUM, // HP is reduced before change and can still fail with contrary
+    EFFECT_PSYCH_UP,
+    EFFECT_EARTHQUAKE,
+    EFFECT_FUTURE_SIGHT,
+    EFFECT_SOLAR_BEAM,
+    EFFECT_TELEPORT,
+    EFFECT_BEAT_UP,
+    EFFECT_SEMI_INVULNERABLE,
+    EFFECT_FIRST_TURN_ONLY,
+    EFFECT_STOCKPILE,
+    EFFECT_SPIT_UP,
+    EFFECT_SWALLOW,
+    EFFECT_OVERWRITE_ABILITY,
+    EFFECT_TORMENT,
+    EFFECT_MEMENTO,
+    EFFECT_FACADE,
+    EFFECT_FOCUS_PUNCH,
+    EFFECT_DOUBLE_POWER_ON_ARG_STATUS,
+    EFFECT_FOLLOW_ME,
+    EFFECT_NATURE_POWER,
+    EFFECT_CHARGE,
+    EFFECT_TAUNT,
+    EFFECT_HELPING_HAND,
+    EFFECT_TRICK,
+    EFFECT_ROLE_PLAY,
+    EFFECT_WISH,
+    EFFECT_ASSIST,
+    EFFECT_INGRAIN,
+    EFFECT_MAGIC_COAT,
+    EFFECT_RECYCLE,
+    EFFECT_REVENGE,
+    EFFECT_YAWN,
+    EFFECT_KNOCK_OFF,
+    EFFECT_STEAL_ITEM,
+    EFFECT_ENDEAVOR,
+    EFFECT_POWER_BASED_ON_USER_HP,
+    EFFECT_SKILL_SWAP,
+    EFFECT_IMPRISON,
+    EFFECT_REFRESH,
+    EFFECT_GRUDGE,
+    EFFECT_SNATCH,
+    EFFECT_LOW_KICK,
+    EFFECT_HIT_ESCAPE,
+    EFFECT_MUD_SPORT,
+    EFFECT_WEATHER_BALL,
+    EFFECT_WATER_SPORT,
+    EFFECT_CAMOUFLAGE,
+    EFFECT_PLEDGE,
+    EFFECT_FLING,
+    EFFECT_NATURAL_GIFT,
+    EFFECT_POWER_BASED_ON_TARGET_HP,
+    EFFECT_ASSURANCE,
+    EFFECT_TRUMP_CARD,
+    EFFECT_ACROBATICS,
+    EFFECT_HEAT_CRASH,
+    EFFECT_PUNISHMENT,
+    EFFECT_STORED_POWER,
+    EFFECT_ELECTRO_BALL,
+    EFFECT_GYRO_BALL,
+    EFFECT_ECHOED_VOICE,
+    EFFECT_PAYBACK,
+    EFFECT_ROUND,
+    EFFECT_BRINE,
+    EFFECT_RETALIATE,
+    EFFECT_FOUL_PLAY,
+    EFFECT_PSYSHOCK,
+    EFFECT_ROOST,
+    EFFECT_GRAVITY,
+    EFFECT_MIRACLE_EYE,
+    EFFECT_TAILWIND,
+    EFFECT_EMBARGO,
+    EFFECT_AQUA_RING,
+    EFFECT_TRICK_ROOM,
+    EFFECT_WONDER_ROOM,
+    EFFECT_MAGIC_ROOM,
+    EFFECT_MAGNET_RISE,
+    EFFECT_TOXIC_SPIKES,
+    EFFECT_GASTRO_ACID,
+    EFFECT_STEALTH_ROCK,
+    EFFECT_TELEKINESIS,
+    EFFECT_POWER_SWAP,
+    EFFECT_GUARD_SWAP,
+    EFFECT_HEART_SWAP,
+    EFFECT_POWER_SPLIT,
+    EFFECT_GUARD_SPLIT,
+    EFFECT_STICKY_WEB,
+    EFFECT_LUCKY_CHANT,
+    EFFECT_SUCKER_PUNCH,
+    EFFECT_ENTRAINMENT,
+    EFFECT_HEAL_PULSE,
+    EFFECT_QUASH,
+    EFFECT_ION_DELUGE,
+    EFFECT_SUPER_EFFECTIVE_ON_ARG,
+    EFFECT_TOPSY_TURVY,
+    EFFECT_TERRAIN,
+    EFFECT_TWO_TYPED_MOVE,
+    EFFECT_ME_FIRST,
+    EFFECT_ELECTRIFY,
+    EFFECT_REFLECT_TYPE,
+    EFFECT_OVERWRITE_TYPE,
+    EFFECT_GROWTH,
+    EFFECT_LAST_RESORT,
+    EFFECT_STAT_CHANGE_ON_STATUS,
+    EFFECT_TOXIC_THREAD,
+    EFFECT_HIT_SWITCH_TARGET,
+    EFFECT_FINAL_GAMBIT,
+    EFFECT_CHANGE_TYPE_ON_ITEM,
+    EFFECT_COPYCAT,
+    EFFECT_DEFOG,
+    EFFECT_HIT_ENEMY_HEAL_ALLY,
+    EFFECT_SYNCHRONOISE,
+    EFFECT_PSYCHO_SHIFT,
+    EFFECT_POWER_TRICK,
+    EFFECT_AFTER_YOU,
+    EFFECT_BESTOW,
+    EFFECT_ROTOTILLER,
+    EFFECT_FLOWER_SHIELD,
+    EFFECT_SPEED_SWAP,
+    EFFECT_REVELATION_DANCE,
+    EFFECT_AURORA_VEIL,
+    EFFECT_THIRD_TYPE,
+    EFFECT_ACUPRESSURE,
+    EFFECT_POWDER,
+    EFFECT_BELCH,
+    EFFECT_PARTING_SHOT,
+    EFFECT_MAT_BLOCK,
+    EFFECT_STOMPING_TANTRUM,
+    EFFECT_INSTRUCT,
+    EFFECT_LASER_FOCUS,
+    EFFECT_STAT_CHANGE_MAGNETIC,
+    EFFECT_STRENGTH_SAP,
+    EFFECT_PURIFY,
+    EFFECT_FAIL_IF_NOT_ARG_TYPE,
+    EFFECT_SHORE_UP,
+    EFFECT_GEOMANCY,
+    EFFECT_FAIRY_LOCK,
+    EFFECT_ALLY_SWITCH,
+    EFFECT_BODY_PRESS,
+    EFFECT_JUNGLE_HEALING,
+    EFFECT_LASH_OUT,
+    EFFECT_GRASSY_GLIDE,
+    EFFECT_DYNAMAX_DOUBLE_DMG,
+    EFFECT_SNIPE_SHOT,
+    EFFECT_STRUGGLE,
+    EFFECT_STUFF_CHEEKS,
+    EFFECT_GRAV_APPLE,
+    EFFECT_HYPERSPACE_FURY,
+    EFFECT_AURA_WHEEL,
+    EFFECT_PHOTON_GEYSER,
+    EFFECT_TERRAIN_PULSE,
+    EFFECT_NO_RETREAT,
+    EFFECT_TAR_SHOT,
+    EFFECT_POLTERGEIST,
+    EFFECT_OCTOLOCK,
+    EFFECT_CLANGOROUS_SOUL,
+    EFFECT_BOLT_BEAK,
+    EFFECT_SKY_DROP,
+    EFFECT_BEAK_BLAST,
+    EFFECT_COURT_CHANGE,
+    EFFECT_MAX_HP_50_RECOIL,
+    EFFECT_CHLOROBLAST, // Same effect as EFFECT_MAX_HP_50_RECOIL but follows the same rules as EFFECT_RECOIL
+    EFFECT_EXTREME_EVOBOOST,
+    EFFECT_DARK_VOID,
+    EFFECT_TEATIME,
+    EFFECT_SHELL_TRAP,
+    EFFECT_HYDRO_STEAM,
+    EFFECT_REVIVAL_BLESSING,
+    EFFECT_TAKE_HEART,
+    EFFECT_COLLISION_COURSE,
+    EFFECT_CORROSIVE_GAS,
+    EFFECT_POPULATION_BOMB,
+    EFFECT_WEATHER_AND_SWITCH,
+    EFFECT_MAX_MOVE,
+    EFFECT_RAGING_BULL,
+    EFFECT_RAGE_FIST,
+    EFFECT_DOODLE,
+    EFFECT_IVY_CUDGEL,
+    EFFECT_FICKLE_BEAM,
+    EFFECT_SHED_TAIL,
+    EFFECT_UPPER_HAND,
+    EFFECT_DRAGON_CHEER,
+    EFFECT_LAST_RESPECTS,
+    EFFECT_TIDY_UP,
+    EFFECT_TERA_BLAST,
+    EFFECT_TERA_STARSTORM,
+    EFFECT_SHELL_SIDE_ARM,
+    EFFECT_RAPID_SPIN,
+    EFFECT_RECOIL,
+    EFFECT_SMACK_DOWN,
+    EFFECT_LIFE_DEW,
+    EFFECT_ICE_SPINNER, // Removes terrain unless attacker is removed from field either by fainting or ejected out
+    EFFECT_STEEL_ROLLER, // Will fail if there is no terrain up but removes it regardless if attacker is removed from field or not
+    EFFECT_STONE_AXE, // Not to be confused with MOVE_EFFECT_STEALTH_ROCK. They have two different activation timings.
+    EFFECT_CEASELESS_EDGE, // Same applies to spikes
+    EFFECT_SPECIES_POWER_OVERRIDE, // Uses argument field to for the species, power and (number of hits, used only for multi hit moves)
+    EFFECT_SCALE_SHOT,
+    EFFECT_SECRET_POWER,
+    NUM_BATTLE_MOVE_EFFECTS,
+};
+
+#endif  // GUARD_CONSTANTS_BATTLE_MOVE_EFFECTS_H
+
+=== include/pokemon.h ===
+#ifndef GUARD_POKEMON_H
+#define GUARD_POKEMON_H
+
+#include "contest_effect.h"
+#include "sprite.h"
+#include "wild_encounter_ow.h"
+#include "constants/battle.h"
+#include "constants/cries.h"
+#include "constants/egg_ids.h"
+#include "constants/form_change_types.h"
+#include "constants/hold_effects.h"
+#include "constants/items.h"
+#include "constants/map_groups.h"
+#include "constants/regions.h"
+#include "constants/region_map_sections.h"
+#include "constants/map_groups.h"
+#include "constants/battle.h"
+#include "constants/abilities.h"
+#include "contest_effect.h"
+#include "constants/trainers.h"
+
+#define FORM_SPECIES_END (0xffff)
+
+// Property labels for Get(Box)MonData / Set(Box)MonData
+enum MonData {
+    MON_DATA_PERSONALITY,
+    MON_DATA_STATUS,
+    MON_DATA_OT_ID,
+    MON_DATA_LANGUAGE,
+    MON_DATA_SANITY_IS_BAD_EGG,
+    MON_DATA_SANITY_HAS_SPECIES,
+    MON_DATA_SANITY_IS_EGG,
+    MON_DATA_OT_NAME,
+    MON_DATA_MARKINGS,
+    MON_DATA_CHECKSUM,
+    MON_DATA_HP,
+    MON_DATA_IS_SHINY,
+    MON_DATA_HIDDEN_NATURE,
+    MON_DATA_HP_LOST,
+    MON_DATA_DAYS_SINCE_FORM_CHANGE,
+    MON_DATA_ENCRYPT_SEPARATOR,
+    MON_DATA_NICKNAME,
+    MON_DATA_NICKNAME10,
+    MON_DATA_SPECIES,
+    MON_DATA_HELD_ITEM,
+    MON_DATA_MOVE1,
+    MON_DATA_MOVE2,
+    MON_DATA_MOVE3,
+    MON_DATA_MOVE4,
+    MON_DATA_PP1,
+    MON_DATA_PP2,
+    MON_DATA_PP3,
+    MON_DATA_PP4,
+    MON_DATA_PP_BONUSES,
+    MON_DATA_COOL,
+    MON_DATA_BEAUTY,
+    MON_DATA_CUTE,
+    MON_DATA_EXP,
+    MON_DATA_HP_EV,
+    MON_DATA_ATK_EV,
+    MON_DATA_DEF_EV,
+    MON_DATA_SPEED_EV,
+    MON_DATA_SPATK_EV,
+    MON_DATA_SPDEF_EV,
+    MON_DATA_FRIENDSHIP,
+    MON_DATA_SMART,
+    MON_DATA_POKERUS,
+    MON_DATA_POKERUS_STRAIN,
+    MON_DATA_POKERUS_DAYS_LEFT,
+    MON_DATA_MET_LOCATION,
+    MON_DATA_MET_LEVEL,
+    MON_DATA_MET_GAME,
+    MON_DATA_POKEBALL,
+    MON_DATA_HP_IV,
+    MON_DATA_ATK_IV,
+    MON_DATA_DEF_IV,
+    MON_DATA_SPEED_IV,
+    MON_DATA_SPATK_IV,
+    MON_DATA_SPDEF_IV,
+    MON_DATA_IS_EGG,
+    MON_DATA_ABILITY_NUM,
+    MON_DATA_TOUGH,
+    MON_DATA_SHEEN,
+    MON_DATA_OT_GENDER,
+    MON_DATA_COOL_RIBBON,
+    MON_DATA_BEAUTY_RIBBON,
+    MON_DATA_CUTE_RIBBON,
+    MON_DATA_SMART_RIBBON,
+    MON_DATA_TOUGH_RIBBON,
+    MON_DATA_LEVEL,
+    MON_DATA_MAX_HP,
+    MON_DATA_ATK,
+    MON_DATA_DEF,
+    MON_DATA_SPEED,
+    MON_DATA_SPATK,
+    MON_DATA_SPDEF,
+    MON_DATA_MAIL,
+    MON_DATA_SPECIES_OR_EGG,
+    MON_DATA_IVS,
+    MON_DATA_CHAMPION_RIBBON,
+    MON_DATA_WINNING_RIBBON,
+    MON_DATA_VICTORY_RIBBON,
+    MON_DATA_ARTIST_RIBBON,
+    MON_DATA_EFFORT_RIBBON,
+    MON_DATA_MARINE_RIBBON,
+    MON_DATA_LAND_RIBBON,
+    MON_DATA_SKY_RIBBON,
+    MON_DATA_COUNTRY_RIBBON,
+    MON_DATA_NATIONAL_RIBBON,
+    MON_DATA_EARTH_RIBBON,
+    MON_DATA_WORLD_RIBBON,
+    MON_DATA_MODERN_FATEFUL_ENCOUNTER,
+    MON_DATA_KNOWN_MOVES,
+    MON_DATA_RIBBON_COUNT,
+    MON_DATA_RIBBONS,
+    MON_DATA_HYPER_TRAINED_HP,
+    MON_DATA_HYPER_TRAINED_ATK,
+    MON_DATA_HYPER_TRAINED_DEF,
+    MON_DATA_HYPER_TRAINED_SPEED,
+    MON_DATA_HYPER_TRAINED_SPATK,
+    MON_DATA_HYPER_TRAINED_SPDEF,
+    MON_DATA_IS_SHADOW,
+    MON_DATA_DYNAMAX_LEVEL,
+    MON_DATA_GIGANTAMAX_FACTOR,
+    MON_DATA_TERA_TYPE,
+    MON_DATA_EVOLUTION_TRACKER,
+};
+
+#define BLOCK_AI_DYNAMAX 15 // Used as dynamax level value by the AI to indicate this mon shouldn't dynamax
+
+struct PokemonSubstruct0
+{
+    enum Species species:11; // 2047 species.
+    enum Type teraType:5; // 30 types.
+    enum Item heldItem:10; // 1023 items.
+    u16 unused_02:6;
+    u32 experience:21;
+    u32 nickname11:8; // 11th character of nickname.
+    u32 unused_04:3;
+    u8 ppBonuses;
+    u8 friendship;
+    u16 pokeball:6; // 63 balls.
+    u16 nickname12:8; // 12th character of nickname.
+    u16 unused_0A:2;
+};
+
+struct PokemonSubstruct1
+{
+    enum Move move1:11; // 2047 moves.
+    u16 evolutionTracker1:5;
+    enum Move move2:11; // 2047 moves.
+    u16 evolutionTracker2:5;
+    enum Move move3:11; // 2047 moves.
+    u16 unused_04:5;
+    enum Move move4:11; // 2047 moves.
+    u16 unused_06:3;
+    u16 hyperTrainedHP:1;
+    u16 hyperTrainedAttack:1;
+    u8 pp1:7; // 127 PP.
+    u8 hyperTrainedDefense:1;
+    u8 pp2:7; // 127 PP.
+    u8 hyperTrainedSpeed:1;
+    u8 pp3:7; // 127 PP.
+    u8 hyperTrainedSpAttack:1;
+    u8 pp4:7; // 127 PP.
+    u8 hyperTrainedSpDefense:1;
+};
+
+struct PokemonSubstruct2
+{
+    u8 hpEV;
+    u8 attackEV;
+    u8 defenseEV;
+    u8 speedEV;
+    u8 spAttackEV;
+    u8 spDefenseEV;
+    u8 cool;
+    u8 beauty;
+    u8 cute;
+    u8 smart;
+    u8 tough;
+    u8 sheen;
+};
+
+struct PokemonSubstruct3
+{
+    u8 pokerus;
+    u8 metLocation;
+    u16 metLevel:7;
+    u16 metGame:4;
+    u16 dynamaxLevel:4;
+    u16 otGender:1;
+    u32 hpIV:5;
+    u32 attackIV:5;
+    u32 defenseIV:5;
+    u32 speedIV:5;
+    u32 spAttackIV:5;
+    u32 spDefenseIV:5;
+    u32 isEgg:1;
+    u32 gigantamaxFactor:1;
+    u32 coolRibbon:3;     // Stores the highest contest rank achieved in the Cool category.
+    u32 beautyRibbon:3;   // Stores the highest contest rank achieved in the Beauty category.
+    u32 cuteRibbon:3;     // Stores the highest contest rank achieved in the Cute category.
+    u32 smartRibbon:3;    // Stores the highest contest rank achieved in the Smart category.
+    u32 toughRibbon:3;    // Stores the highest contest rank achieved in the Tough category.
+    u32 championRibbon:1; // Given when defeating the Champion. Because both RSE and FRLG use it, later generations don't specify from which region it comes from.
+    u32 winningRibbon:1;  // Given at the Battle Tower's Level 50 challenge by winning a set of seven battles that extends the current streak to 56 or more.
+    u32 victoryRibbon:1;  // Given at the Battle Tower's Level 100 challenge by winning a set of seven battles that extends the current streak to 56 or more.
+    u32 artistRibbon:1;   // Given at the Contest Hall by winning a Master Rank contest with at least 800 points, and agreeing to have the Pokémon's portrait placed in the museum after being offered.
+    u32 effortRibbon:1;   // Given at Slateport's market to Pokémon with maximum EVs.
+    u32 marineRibbon:1;   // Never distributed.
+    u32 landRibbon:1;     // Never distributed.
+    u32 skyRibbon:1;      // Never distributed.
+    u32 countryRibbon:1;  // Distributed during Pokémon Festa '04 and '05 to tournament winners.
+    u32 nationalRibbon:1; // Given to purified Shadow Pokémon in Colosseum/XD.
+    u32 earthRibbon:1;    // Given to teams that have beaten Mt. Battle's 100-battle challenge in Colosseum/XD.
+    u32 worldRibbon:1;    // Distributed during Pokémon Festa '04 and '05 to tournament winners.
+    u32 isShadow:1;
+    u32 unused_0B:1;
+    u32 abilityNum:2;
+
+    // The functionality of this bit changed in FRLG:
+    // In RS, this bit does nothing, is never set, & is accidentally unset when hatching Eggs.
+    // In FRLG & Emerald, this controls Mew & Deoxys obedience and whether they can be traded.
+    // If set, a Pokémon is a fateful encounter in FRLG's summary screen if hatched & for all Pokémon in Gen 4+ summary screens.
+    // Set for in-game event island legendaries, events distributed after a certain date, & Pokémon from XD: Gale of Darkness.
+    // Not to be confused with METLOC_FATEFUL_ENCOUNTER.
+    u32 modernFatefulEncounter:1;
+};
+
+// Number of bytes in the largest Pokémon substruct.
+// They are assumed to be the same size, and will be padded to
+// the largest size by the union.
+// By default they are all 12 bytes.
+#define NUM_SUBSTRUCT_BYTES (max(sizeof(struct PokemonSubstruct0),     \
+                             max(sizeof(struct PokemonSubstruct1),     \
+                             max(sizeof(struct PokemonSubstruct2),     \
+                                 sizeof(struct PokemonSubstruct3)))))
+
+enum SubstructType
+{
+    SUBSTRUCT_TYPE_0,
+    SUBSTRUCT_TYPE_1,
+    SUBSTRUCT_TYPE_2,
+    SUBSTRUCT_TYPE_3,
+};
+
+union PokemonSubstruct
+{
+    struct PokemonSubstruct0 type0;
+    struct PokemonSubstruct1 type1;
+    struct PokemonSubstruct2 type2;
+    struct PokemonSubstruct3 type3;
+    u16 raw[NUM_SUBSTRUCT_BYTES / 2]; // /2 because it's u16, not u8
+};
+
+struct BoxPokemon
+{
+    u32 personality;
+    u32 otId;
+    u8 nickname[min(10, POKEMON_NAME_LENGTH)];
+    u8 language:3;
+    u8 hiddenNatureModifier:5; // 31 natures.
+    u8 isBadEgg:1;
+    u8 hasSpecies:1;
+    u8 isEgg:1;
+    u8 blockBoxRS:1; // Unused, but Pokémon Box Ruby & Sapphire will refuse to deposit a Pokémon with this flag set.
+    u8 daysSinceFormChange:3; // 7 days.
+    u8 unused_13:1;
+    u8 otName[PLAYER_NAME_LENGTH];
+    u8 markings:4;
+    u8 compressedStatus:4;
+    u16 checksum;
+    u16 hpLost:14; // 16383 HP.
+    u16 shinyModifier:1;
+    u16 unused_1E:1;
+
+    union
+    {
+        u32 raw[(NUM_SUBSTRUCT_BYTES * 4) / 4]; // *4 because there are 4 substructs, /4 because it's u32, not u8
+        union PokemonSubstruct substructs[4];
+    } secure;
+};
+
+struct Pokemon
+{
+    struct BoxPokemon box;
+    u32 status;
+    u8 level;
+    u8 mail;
+    u16 hp;
+    u16 maxHP;
+    u16 attack;
+    u16 defense;
+    u16 speed;
+    u16 spAttack;
+    u16 spDefense;
+};
+
+struct MonSpritesGfxManager
+{
+    u32 numSprites:4;
+    u32 numSprites2:4; // Never read
+    u32 numFrames:8;
+    u32 active:8;
+    u32 dataSize:4;
+    u32 mode:4; // MON_SPR_GFX_MODE_*
+    void *spriteBuffer;
+    u8 **spritePointers;
+    struct SpriteTemplate *templates;
+    struct SpriteFrameImage *frameImages;
+};
+
+enum {
+    MON_SPR_GFX_MODE_NORMAL,
+    MON_SPR_GFX_MODE_BATTLE,
+    MON_SPR_GFX_MODE_FULL_PARTY,
+};
+
+enum {
+    MON_SPR_GFX_MANAGER_A,
+    MON_SPR_GFX_MANAGER_B, // Nothing ever sets up this manager.
+    MON_SPR_GFX_MANAGERS_COUNT
+};
+
+#define UNPACK_VOLATILE_STRUCT(_enum, _fieldName, _typeMaxValue, ...) INVOKE_WITH_(UNPACK_VOLATILE_STRUCT_, _fieldName, UNPACK_B(_typeMaxValue));
+#define UNPACK_VOLATILE_STRUCT_(_fieldName, _type, ...) _type FIRST(__VA_OPT__(_fieldName:BIT_SIZE(FIRST(__VA_ARGS__)),) _fieldName)
+
+struct Volatiles
+{
+    VOLATILE_DEFINITIONS(UNPACK_VOLATILE_STRUCT)
+    // Expands to:
+    // u32 confusionTimer:3;
+    // u32 flinched:1;
+    // u32 uproarTurns:3;
+    // etc.
+};
+
+struct BattlePokemon
+{
+    enum Species species;
+    u16 attack;
+    u16 defense;
+    u16 speed;
+    u16 spAttack;
+    u16 spDefense;
+    enum Move moves[MAX_MON_MOVES];
+    u32 hpIV:5;
+    u32 attackIV:5;
+    u32 defenseIV:5;
+    u32 speedIV:5;
+    u32 spAttackIV:5;
+    u32 spDefenseIV:5;
+    u32 abilityNum:2;
+    s8 statStages[NUM_BATTLE_STATS];
+    enum Ability ability;
+    enum Type types[3];
+    u8 pp[MAX_MON_MOVES];
+    u16 hp;
+    u8 level;
+    u8 friendship;
+    u16 maxHP;
+    enum Item item;
+    u8 nickname[POKEMON_NAME_LENGTH + 1];
+    u8 ppBonuses;
+    u8 otName[PLAYER_NAME_LENGTH + 1];
+    u32 experience;
+    u32 personality;
+    u32 status1;
+    struct Volatiles volatiles;
+    u32 otId;
+    u8 metLevel:7;
+    u8 isShiny:1;
+    u8 affectionHearts;
+};
+
+struct EvolutionParam
+{
+    u16 condition;
+    u16 arg1;
+    u16 arg2;
+    u16 arg3;
+};
+
+struct Evolution
+{
+    u16 method;
+    u16 param;
+    enum Species targetSpecies;
+    const struct EvolutionParam *params;
+};
+
+struct SpeciesInfo /*0xC4*/
+{
+    u8 baseHP;
+    u8 baseAttack;
+    u8 baseDefense;
+    u8 baseSpeed;
+    u8 baseSpAttack;
+    u8 baseSpDefense;
+    enum Type types[2];
+    u8 catchRate;
+    u8 forceTeraType;
+    u16 expYield; // expYield was changed from u8 to u16 for the new Exp System.
+    u16 evYield_HP:2;
+    u16 evYield_Attack:2;
+    u16 evYield_Defense:2;
+    u16 evYield_Speed:2;
+    u16 evYield_SpAttack:2;
+    u16 evYield_SpDefense:2;
+    u16 padding2:4;
+    enum Item itemCommon;
+    enum Item itemRare;
+    u8 genderRatio;
+    u8 eggCycles;
+    u8 friendship;
+    u8 growthRate;
+    enum EggGroup eggGroups[EGG_GROUPS_PER_MON];
+    enum Ability abilities[NUM_ABILITY_SLOTS]; // 3 abilities, no longer u8 because we have over 255 abilities now.
+    u8 safariZoneFleeRate;
+
+    // Pokédex data
+    u8 categoryName[13];
+    u8 speciesName[POKEMON_NAME_LENGTH + 1];
+    enum PokemonCry cryId:16;
+    enum NationalDexOrder natDexNum:16;
+    u16 height; //in decimeters
+    u16 weight; //in hectograms
+    u16 pokemonScale;
+    u16 pokemonOffset;
+    u16 trainerScale;
+    u16 trainerOffset;
+    const u8 *description;
+    enum BodyColor bodyColor:7;
+    // Graphical Data
+    u8 noFlip:1;
+    u8 frontAnimDelay;
+    u8 frontAnimId;
+    u8 backAnimId;
+    const union AnimCmd *const *frontAnimFrames;
+    const u32 *frontPic;
+    const u32 *backPic;
+    const u16 *palette;
+    const u16 *shinyPalette;
+    const u8 *iconSprite;
+#if P_GENDER_DIFFERENCES
+    const u32 *frontPicFemale;
+    const u32 *backPicFemale;
+    const u16 *paletteFemale;
+    const u16 *shinyPaletteFemale;
+    const u8 *iconSpriteFemale;
+#endif //P_GENDER_DIFFERENCES
+#if P_FOOTPRINTS
+    const u8 *footprint;
+#endif
+    // All Pokémon pics are 64x64, but this data table defines where in this 64x64 frame the sprite's non-transparent pixels actually are.
+    u8 frontPicSize; // The dimensions of this drawn pixel area.
+    u8 frontPicYOffset; // The number of pixels between the drawn pixel area and the bottom edge.
+    u8 backPicSize; // The dimensions of this drawn pixel area.
+    u8 backPicYOffset; // The number of pixels between the drawn pixel area and the bottom edge.
+#if P_GENDER_DIFFERENCES
+    u8 frontPicSizeFemale; // The dimensions of this drawn pixel area.
+    u8 backPicSizeFemale; // The dimensions of this drawn pixel area.
+#endif //P_GENDER_DIFFERENCES
+    u8 iconPalIndex:3;
+#if P_GENDER_DIFFERENCES
+    u8 iconPalIndexFemale:3;
+#else
+    u8 paddingF:3;
+#endif //P_GENDER_DIFFERENCES
+    u8 pokemonJumpType:2; // According to the clerk, the Pokémon allowed in Pokémon Jump are all <= 28 inches/71 cm, and do not only swim, burrow, or fly.
+    u8 enemyMonElevation; // This determines how much higher above the usual position the enemy Pokémon is during battle. Species that float or fly have nonzero values.
+    // Flags
+    u32 isRestrictedLegendary:1;
+    u32 isSubLegendary:1;
+    u32 isMythical:1;
+    u32 isUltraBeast:1;
+    u32 isParadox:1;
+    u32 isTotem:1;
+    u32 isMegaEvolution:1;
+    u32 isPrimalReversion:1;
+    u32 isUltraBurst:1;
+    u32 isGigantamax:1;
+    u32 isTeraForm:1;
+    u32 isAlolanForm:1;
+    u32 isGalarianForm:1;
+    u32 isHisuianForm:1;
+    u32 isPaldeanForm:1;
+    u32 cannotBeTraded:1;
+    u32 perfectIVCount:3;   // This species will always generate with the specified amount of perfect IVs.
+    u32 dexForceRequired:1; // This species will be taken into account for Pokédex ratings even if they have the "isMythical" flag set.
+    u32 teachingType:1; // Not used in the ROM but used in compilation (check constants/teaching_types.h for explanations)
+    u32 isFrontierBanned:1; // This species is not allowed to participate in Battle Frontier facilities.
+    u32 isSkyBattleBanned:1;
+    u32 isTelekinesisBanned:1;
+    u32 isDynamaxBanned:1; // This species cannot Dynamax
+    u32 padding4:7;
+    // Shadow settings
+    s8 enemyShadowXOffset; // This determines the X-offset for an enemy Pokémon's shadow during battle; negative values point left, positive values point right.
+    s8 enemyShadowYOffset; // This determines the Y-offset for an enemy Pokémon's shadow during battle; negative values point up, positive values point down.
+    u16 enemyShadowSize:3; // This determines the size of the shadow sprite used for an enemy Pokémon's front sprite during battle.
+    u16 suppressEnemyShadow:1; // If set to true, then a shadow will not be drawn beneath an enemy Pokémon's front sprite during battle.
+    enum EggIds eggId:12;
+    // Move Data
+    const struct LevelUpMove *levelUpLearnset;
+    const u16 *teachableLearnset;
+    const u16 *eggMoveLearnset;
+    const struct Evolution *evolutions;
+    const u16 *formSpeciesIdTable;
+    const struct FormChange *formChangeTable;
+#if OW_POKEMON_OBJECT_EVENTS
+    struct ObjectEventGraphicsInfo overworldData;
+#if P_GENDER_DIFFERENCES
+    struct ObjectEventGraphicsInfo overworldDataFemale;
+#endif //P_GENDER_DIFFERENCES
+#if OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+    const void *overworldPalette;
+    const void *overworldShinyPalette;
+#if P_GENDER_DIFFERENCES
+    const void *overworldPaletteFemale;
+    const void *overworldShinyPaletteFemale;
+#endif //P_GENDER_DIFFERENCES
+#endif //OW_PKMN_OBJECTS_SHARE_PALETTES
+#endif //OW_POKEMON_OBJECT_EVENTS
+    enum OverworldWildEncounterBehaviors overworldEncounterBehavior;
+};
+
+// This struct represent values from user input (createmon/givemon) that have not been sanitized
+// The absence of enum and the use of large data types is there to reflect the full range of user input
+struct PokemonTemplate
+{
+    u16 species;
+    u16 heldItem;
+    u16 level;
+    u16 ball;
+    u16 gender;
+    u16 nature;
+    bool16 isShiny;
+    u16 abilityNum;
+    u16 evs[NUM_STATS];
+    u16 ivs[NUM_STATS];
+    u16 moves[MAX_MON_MOVES];
+    bool16 gmaxFactor;
+    u16 teraType;
+    u16 dmaxLevel;
+    bool16 isEgg;
+    enum GeneratedMonOrigin origin;
+    u8 ignoreTotalEvCheck:1;
+    u8 doNotUseDefaultShinyness:1;
+    u8 doNotUseDefaultBall:1;
+    u8 doNotUseDefaultAbility:1;
+    u8 doNotUseDefaultTeraType:1;
+    u8 padding:3;
+};
+
+struct EggData
+{
+    const u8 *eggIcon;
+    const u32 *eggSprite;
+    const u16 *eggPalette;
+    const u32 *eggHatchGfx;
+    const u16 *eggHatchPal;
+    const u32 *eggShardsGfx;
+    const u8 eggIconPalIndex;
+};
+
+struct AbilityInfo
+{
+    u8 name[ABILITY_NAME_LENGTH + 1];
+    const u8 *description;
+    s8 aiRating;
+    u8 cantBeCopied:1; // cannot be copied by Role Play or Doodle
+    u8 cantBeSwapped:1; // cannot be swapped with Skill Swap or Wandering Spirit
+    u8 cantBeTraced:1; // cannot be copied by Trace - same as cantBeCopied except for Wonder Guard
+    u8 cantBeSuppressed:1; // cannot be negated by Gastro Acid or Neutralizing Gas
+    u8 cantBeOverwritten:1; // cannot be overwritten by Entrainment, Worry Seed or Simple Beam (but can be by Mummy) - same as cantBeSuppressed except for Truant
+    u8 breakable:1; // can be bypassed by Mold Breaker and clones
+    u8 failsOnImposter:1; // doesn't work o
+=== src/data/graphics/pokemon.h ===
+    const u8 gMonIcon_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/icon.png", ".4bpp.rlfast");
+    const u8 gMonIcon_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/icon_gba.png", ".4bpp.rlfast");

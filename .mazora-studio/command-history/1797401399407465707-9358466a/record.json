@@ -1,0 +1,250 @@
+{
+  "id": "1797401399407465707-9358466a",
+  "title": "Mazora: The Wailing Forest Incident",
+  "time": "2026-12-16T06:09:59Z",
+  "status": "applied",
+  "studio_version": "0.7.9.2",
+  "contract_version": 2,
+  "files": [
+    {
+      "path": "data/layouts/MazoraWailingForest/map.bin",
+      "before": "9bc2d52ac0f515a2af3a12483e3913aee3948531f91ca0547513f53ce92acf9d",
+      "after": "9b8e537557a6707860dd10c3fa91b797cd6bce191f24b3af0a06b31f5c40d7fb",
+      "bytes": 800
+    },
+    {
+      "path": "data/maps/InsideOfTruck/scripts.inc",
+      "before": "0a21644805e50bf1f0aebaf2fa3509f2550a95624c0b932a59ef322e5b06677f",
+      "after": "66682c037749ff072fbda0dc4b8a6ba136ffcfb2e1bebfafd6fae2d0dea23d9b",
+      "bytes": 2279
+    },
+    {
+      "path": "data/maps/LittlerootTown/map.json",
+      "before": "6cd7f313d579b40ff928ffae53a00484729c628ae08034561cc159d217d85af3",
+      "after": "3f47d4d5c7b36b211258ba9e6a8948e5f375d8701f31b057de2b1f525a4d6af4",
+      "bytes": 5547
+    },
+    {
+      "path": "data/maps/LittlerootTown/scripts.inc",
+      "before": "d0ca790f4a5d759de7ecc782b2d85534a5102c3ff90597daf4e7ef8b083eaa7e",
+      "after": "13f1ab91089de438a213385da5553fb00ae6a06b8e8b0c5b4ac00e73f45f172d",
+      "bytes": 30709
+    },
+    {
+      "path": "data/maps/LittlerootTown_BrendansHouse_1F/map.json",
+      "before": "8404fe60bcd81029a2fc248ede132f5488edcdc50e47bb39b49b283290498d2a",
+      "after": "67d39460a7dd5f22dcf9542c3ec801c3fd39e335c2b85a9423305222c2d22de4",
+      "bytes": 5088
+    },
+    {
+      "path": "data/maps/LittlerootTown_BrendansHouse_1F/scripts.inc",
+      "before": "69c41a0228b0eab4950a20fa76539b22b8d6b0f148eb4f015edd0bd8015c156f",
+      "after": "09640cde101d2045f4639309245efe71f6eef089e60e04e0702a4a6cf85f2ad5",
+      "bytes": 18113
+    },
+    {
+      "path": "data/maps/LittlerootTown_MaysHouse_1F/map.json",
+      "before": "7a21dee46bc53f122a0ded608c022a5247f735fef13ddeaabfc6f196ff2d213b",
+      "after": "fea2006585706ee393756c3dc57e910b3f5d935141c290546ee634a87d89eb35",
+      "bytes": 5031
+    },
+    {
+      "path": "data/maps/LittlerootTown_MaysHouse_1F/scripts.inc",
+      "before": "9b1e910615f33ae5f31b9904f9544dde47616868b8e3fa69ad03032687a4171c",
+      "after": "7204db39fff29733bd583f528bd15b69164d60c0c2e6674b68e98c8e656a9dbe",
+      "bytes": 15149
+    },
+    {
+      "path": "data/maps/LittlerootTown_ProfessorBirchsLab/map.json",
+      "before": "211eb268dc2bc7ee964cd2e65ae5d8b4bd182606301c7f3911085fa6b679a5d0",
+      "after": "823b87a387b81e1855c7674fe4d7861d6aaf56255cd51f347eec537feb046e78",
+      "bytes": 7005
+    },
+    {
+      "path": "data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc",
+      "before": "8c7e305189f7ef21e76bde9008f0a134a36f95ec7f9a7a2610837d24ccd080f4",
+      "after": "c025834e3b909988907d7655c48f11e19fc557a19f1cc63a669f81d539bc1c7b",
+      "bytes": 45657
+    },
+    {
+      "path": "data/maps/MazoraWailingForest/map.json",
+      "before": "029931a2fc86b93572ef1084bc930cb88b2f12415296fd9163e5ca61e10edc66",
+      "after": "999da6029baa957c9a7c6af4b28fc98a15d25d99fdd8716bd04fe86b888ac145",
+      "bytes": 2713
+    },
+    {
+      "path": "data/maps/MazoraWailingForest/scripts.inc",
+      "before": "6fcc3360d111ed6475779c9c000e5e2e1c023a193255f6a6b5dc1cd38e345da9",
+      "after": "3b5e04b5562015d7069c2e93fc1b5f1f0bdf30955330313fa88993858e698c8f",
+      "bytes": 4394
+    },
+    {
+      "path": "data/maps/Route101/map.json",
+      "before": "dfe03125dde767699063b84c8401d85be93bb1f4a980589b0423b138df1a4427",
+      "after": "0ca4e74af0481998c6c30bc88aa54ee72b6908fc47fc2b0c1bf671963f12adda",
+      "bytes": 5134
+    },
+    {
+      "path": "src/data/trainers.party",
+      "before": "7f9f3cd214505283d9494313415879ce24ced700c3241929a64e726f15a6c2d3",
+      "after": "a567a3f19246ae5027d0fcc9243f5933287352b91c017e2708d290894cf5f1b8",
+      "bytes": 276865
+    },
+    {
+      "path": "src/data/wild_encounters.json",
+      "before": "aeab5d4a3b8127984289032ec84a739c83c28c4791b5170e0a1e75ea4f87484d",
+      "after": "63ac7c4259d7969b7e0ee018504e166efeda5ba12449c8d66a0aa6d34e803fad",
+      "bytes": 1049499
+    }
+  ],
+  "operations": [
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace",
+    "source.replace"
+  ],
+  "command_document": {
+    "format": "mazora-command",
+    "version": 1,
+    "minimum_studio": "0.7.9.2",
+    "title": "Mazora: The Wailing Forest Incident",
+    "expected": {
+      "data/maps/InsideOfTruck/scripts.inc": "0a21644805e50bf1f0aebaf2fa3509f2550a95624c0b932a59ef322e5b06677f",
+      "data/maps/LittlerootTown/scripts.inc": "d0ca790f4a5d759de7ecc782b2d85534a5102c3ff90597daf4e7ef8b083eaa7e",
+      "data/maps/LittlerootTown/map.json": "6cd7f313d579b40ff928ffae53a00484729c628ae08034561cc159d217d85af3",
+      "data/maps/LittlerootTown_BrendansHouse_1F/scripts.inc": "69c41a0228b0eab4950a20fa76539b22b8d6b0f148eb4f015edd0bd8015c156f",
+      "data/maps/LittlerootTown_BrendansHouse_1F/map.json": "8404fe60bcd81029a2fc248ede132f5488edcdc50e47bb39b49b283290498d2a",
+      "data/maps/LittlerootTown_MaysHouse_1F/scripts.inc": "9b1e910615f33ae5f31b9904f9544dde47616868b8e3fa69ad03032687a4171c",
+      "data/maps/LittlerootTown_MaysHouse_1F/map.json": "7a21dee46bc53f122a0ded608c022a5247f735fef13ddeaabfc6f196ff2d213b",
+      "data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc": "8c7e305189f7ef21e76bde9008f0a134a36f95ec7f9a7a2610837d24ccd080f4",
+      "data/maps/LittlerootTown_ProfessorBirchsLab/map.json": "211eb268dc2bc7ee964cd2e65ae5d8b4bd182606301c7f3911085fa6b679a5d0",
+      "data/layouts/MazoraWailingForest/map.bin": "9bc2d52ac0f515a2af3a12483e3913aee3948531f91ca0547513f53ce92acf9d",
+      "data/maps/MazoraWailingForest/map.json": "029931a2fc86b93572ef1084bc930cb88b2f12415296fd9163e5ca61e10edc66",
+      "data/maps/MazoraWailingForest/scripts.inc": "6fcc3360d111ed6475779c9c000e5e2e1c023a193255f6a6b5dc1cd38e345da9",
+      "data/maps/Route101/map.json": "dfe03125dde767699063b84c8401d85be93bb1f4a980589b0423b138df1a4427",
+      "src/data/wild_encounters.json": "aeab5d4a3b8127984289032ec84a739c83c28c4791b5170e0a1e75ea4f87484d",
+      "src/data/trainers.party": "7f9f3cd214505283d9494313415879ce24ced700c3241929a64e726f15a6c2d3"
+    },
+    "operations": [
+      {
+        "op": "source.replace",
+        "path": "data/maps/InsideOfTruck/scripts.inc",
+        "expected_sha256": "0a21644805e50bf1f0aebaf2fa3509f2550a95624c0b932a59ef322e5b06677f",
+        "attachment": "data__maps__InsideOfTruck__scripts.inc"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown/scripts.inc",
+        "expected_sha256": "d0ca790f4a5d759de7ecc782b2d85534a5102c3ff90597daf4e7ef8b083eaa7e",
+        "attachment": "data__maps__LittlerootTown__scripts.inc"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown/map.json",
+        "expected_sha256": "6cd7f313d579b40ff928ffae53a00484729c628ae08034561cc159d217d85af3",
+        "attachment": "data__maps__LittlerootTown__map.json"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown_BrendansHouse_1F/scripts.inc",
+        "expected_sha256": "69c41a0228b0eab4950a20fa76539b22b8d6b0f148eb4f015edd0bd8015c156f",
+        "attachment": "data__maps__LittlerootTown_BrendansHouse_1F__scripts.inc"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown_BrendansHouse_1F/map.json",
+        "expected_sha256": "8404fe60bcd81029a2fc248ede132f5488edcdc50e47bb39b49b283290498d2a",
+        "attachment": "data__maps__LittlerootTown_BrendansHouse_1F__map.json"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown_MaysHouse_1F/scripts.inc",
+        "expected_sha256": "9b1e910615f33ae5f31b9904f9544dde47616868b8e3fa69ad03032687a4171c",
+        "attachment": "data__maps__LittlerootTown_MaysHouse_1F__scripts.inc"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown_MaysHouse_1F/map.json",
+        "expected_sha256": "7a21dee46bc53f122a0ded608c022a5247f735fef13ddeaabfc6f196ff2d213b",
+        "attachment": "data__maps__LittlerootTown_MaysHouse_1F__map.json"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown_ProfessorBirchsLab/scripts.inc",
+        "expected_sha256": "8c7e305189f7ef21e76bde9008f0a134a36f95ec7f9a7a2610837d24ccd080f4",
+        "attachment": "data__maps__LittlerootTown_ProfessorBirchsLab__scripts.inc"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/LittlerootTown_ProfessorBirchsLab/map.json",
+        "expected_sha256": "211eb268dc2bc7ee964cd2e65ae5d8b4bd182606301c7f3911085fa6b679a5d0",
+        "attachment": "data__maps__LittlerootTown_ProfessorBirchsLab__map.json"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/layouts/MazoraWailingForest/map.bin",
+        "expected_sha256": "9bc2d52ac0f515a2af3a12483e3913aee3948531f91ca0547513f53ce92acf9d",
+        "attachment": "data__layouts__MazoraWailingForest__map.bin"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/MazoraWailingForest/map.json",
+        "expected_sha256": "029931a2fc86b93572ef1084bc930cb88b2f12415296fd9163e5ca61e10edc66",
+        "attachment": "data__maps__MazoraWailingForest__map.json"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/MazoraWailingForest/scripts.inc",
+        "expected_sha256": "6fcc3360d111ed6475779c9c000e5e2e1c023a193255f6a6b5dc1cd38e345da9",
+        "attachment": "data__maps__MazoraWailingForest__scripts.inc"
+      },
+      {
+        "op": "source.replace",
+        "path": "data/maps/Route101/map.json",
+        "expected_sha256": "dfe03125dde767699063b84c8401d85be93bb1f4a980589b0423b138df1a4427",
+        "attachment": "data__maps__Route101__map.json"
+      },
+      {
+        "op": "source.replace",
+        "path": "src/data/wild_encounters.json",
+        "expected_sha256": "aeab5d4a3b8127984289032ec84a739c83c28c4791b5170e0a1e75ea4f87484d",
+        "attachment": "src__data__wild_encounters.json"
+      },
+      {
+        "op": "source.replace",
+        "path": "src/data/trainers.party",
+        "expected_sha256": "7f9f3cd214505283d9494313415879ce24ced700c3241929a64e726f15a6c2d3",
+        "attachment": "src__data__trainers.party"
+      }
+    ]
+  },
+  "attachment_hashes": {
+    "data__maps__InsideOfTruck__scripts.inc": "66682c037749ff072fbda0dc4b8a6ba136ffcfb2e1bebfafd6fae2d0dea23d9b",
+    "data__maps__LittlerootTown__scripts.inc": "13f1ab91089de438a213385da5553fb00ae6a06b8e8b0c5b4ac00e73f45f172d",
+    "data__maps__LittlerootTown__map.json": "3f47d4d5c7b36b211258ba9e6a8948e5f375d8701f31b057de2b1f525a4d6af4",
+    "data__maps__LittlerootTown_BrendansHouse_1F__scripts.inc": "09640cde101d2045f4639309245efe71f6eef089e60e04e0702a4a6cf85f2ad5",
+    "data__maps__LittlerootTown_BrendansHouse_1F__map.json": "67d39460a7dd5f22dcf9542c3ec801c3fd39e335c2b85a9423305222c2d22de4",
+    "data__maps__LittlerootTown_MaysHouse_1F__scripts.inc": "7204db39fff29733bd583f528bd15b69164d60c0c2e6674b68e98c8e656a9dbe",
+    "data__maps__LittlerootTown_MaysHouse_1F__map.json": "fea2006585706ee393756c3dc57e910b3f5d935141c290546ee634a87d89eb35",
+    "data__maps__LittlerootTown_ProfessorBirchsLab__scripts.inc": "c025834e3b909988907d7655c48f11e19fc557a19f1cc63a669f81d539bc1c7b",
+    "data__maps__LittlerootTown_ProfessorBirchsLab__map.json": "823b87a387b81e1855c7674fe4d7861d6aaf56255cd51f347eec537feb046e78",
+    "data__layouts__MazoraWailingForest__map.bin": "9b8e537557a6707860dd10c3fa91b797cd6bce191f24b3af0a06b31f5c40d7fb",
+    "data__maps__MazoraWailingForest__map.json": "999da6029baa957c9a7c6af4b28fc98a15d25d99fdd8716bd04fe86b888ac145",
+    "data__maps__MazoraWailingForest__scripts.inc": "3b5e04b5562015d7069c2e93fc1b5f1f0bdf30955330313fa88993858e698c8f",
+    "data__maps__Route101__map.json": "0ca4e74af0481998c6c30bc88aa54ee72b6908fc47fc2b0c1bf671963f12adda",
+    "src__data__wild_encounters.json": "63ac7c4259d7969b7e0ee018504e166efeda5ba12449c8d66a0aa6d34e803fad",
+    "src__data__trainers.party": "a567a3f19246ae5027d0fcc9243f5933287352b91c017e2708d290894cf5f1b8"
+  },
+  "advanced": true
+}

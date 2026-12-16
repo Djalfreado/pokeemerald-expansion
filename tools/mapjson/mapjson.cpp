@@ -57,6 +57,17 @@ string read_text_file(string filepath) {
 }
 
 void write_text_file(string filepath, string text) {
+    // Mazora Studio: preserve the mtime of byte-identical generated outputs.
+    // Keep normal dependency generation and errors for missing/changed files.
+    {
+        ifstream existing(filepath, std::ios::binary | std::ios::ate);
+        if (existing.is_open() && existing.tellg() == std::streamoff(text.size())) {
+            existing.seekg(0);
+            string previous(text.size(), '\0');
+            if (existing.read(previous.data(), static_cast<std::streamsize>(previous.size())) && previous == text)
+                return;
+        }
+    }
     ofstream out_file(filepath, std::ofstream::binary);
 
     if (!out_file.is_open())

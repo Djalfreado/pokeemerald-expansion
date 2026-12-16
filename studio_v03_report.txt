@@ -1,0 +1,1359 @@
+
+=== src/data/pokemon/species_info/gen_3_families.h ===
+[SPECIES_TREECKO] =
+    {
+        .baseHP        = 100,
+        .baseAttack    = 45,
+        .baseDefense   = 100,
+        .baseSpeed     = 70,
+        .baseSpAttack  = 90,
+        .baseSpDefense = 100,
+        .types = MON_TYPES(TYPE_GRASS, TYPE_GHOST),
+        .catchRate = 45,
+        .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 62 : 65,
+        .evYield_Speed = 1,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_SLOW,
+        .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
+        .abilities = {ABILITY_OBLIVIOUS, ABILITY_OPPORTUNIST, ABILITY_VITAL_SPIRIT},
+        .bodyColor = BODY_COLOR_GREEN,
+        .speciesName = _("Redeye3"),
+        .cryId = CRY_TREECKO,
+        .natDexNum = NATIONAL_DEX_TREECKO,
+        .categoryName = _("Wood Gecko"),
+        .height = 5,
+        .weight = 50,
+        .description = COMPOUND_STRING(
+            "It makes its nest in a giant tree in the\n"
+            "forest. It ferociously guards against\n"
+            "anything nearing its territory. It is said\n"
+            "to be the protector of the forest's trees."),
+        .pokemonScale = 541,
+        .pokemonOffset = 19,
+        .trainerScale = 256,
+        .trainerOffset = 0,
+        .frontPic = gMonFrontPic_Treecko,
+        .frontPicSize = MON_COORDS_SIZE(48, 48),
+        .frontPicYOffset = 8,
+        .frontAnimFrames = ANIM_FRAMES(
+            ANIMCMD_FRAME(0, 6),
+            ANIMCMD_FRAME(1, 15),
+            ANIMCMD_FRAME(0, 6),
+            ANIMCMD_FRAME(1, 15),
+            ANIMCMD_FRAME(0, 3),
+        ),
+        .frontAnimId = ANIM_V_SQUISH_AND_BOUNCE,
+        .backPic = gMonBackPic_Treecko,
+        .backPicSize = P_GBA_STYLE_SPECIES_GFX ? MON_COORDS_SIZE(64, 56) : MON_COORDS_SIZE(56, 48),
+        .backPicYOffset = P_GBA_STYLE_SPECIES_GFX ? 6 : 8,
+        .backAnimId = BACK_ANIM_CONCAVE_ARC_LARGE,
+        .palette = gMonPalette_Treecko,
+        .shinyPalette = gMonShinyPalette_Treecko,
+        .iconSprite = gMonIcon_Treecko,
+        .iconPalIndex = 1,
+        .pokemonJumpType = PKMN_JUMP_TYPE_FAST,
+        SHADOW(-3, 4, SHADOW_SIZE_S)
+        FOOTPRINT(Treecko)
+        OVERWORLD(
+            sPicTable_Treecko,
+            SIZE_32x32,
+            SHADOW_SIZE_M,
+            TRACKS_FOOT,
+            sAnimTable_Following,
+            gOverworldPalette_Treecko,
+            gShinyOverworldPalette_Treecko
+        )
+        .levelUpLearnset = sTreeckoLevelUpLearnset,
+        .teachableLearnset = sTreeckoTeachableLearnset,
+        .eggMoveLearnset = sTreeckoEggMoveLearnset,
+        .evolutions = EVOLUTION({EVO_LEVEL, 16, SPECIES_GROVYLE}),
+    },
+
+    
+
+=== Files in src/data/pokemon ===
+src/data/pokemon/trainer_class_lookups.h
+src/data/pokemon/all_learnables.json
+src/data/pokemon/wild_encounter_ow_behavior.h
+src/data/pokemon/experience_tables.h
+src/data/pokemon/teachable_learnsets.h
+src/data/pokemon/form_change_tables.h
+src/data/pokemon/egg_data.h
+src/data/pokemon/species_info.h
+src/data/pokemon/item_effects.h
+src/data/pokemon/special_movesets.json
+src/data/pokemon/egg_moves.h
+src/data/pokemon/form_change_table_pointers.h
+src/data/pokemon/pokedex_orders.h
+src/data/pokemon/form_species_tables.h
+src/data/pokemon/level_up_learnsets/gen_5.h
+src/data/pokemon/level_up_learnsets/gen_1.h
+src/data/pokemon/level_up_learnsets/gen_9.h
+src/data/pokemon/level_up_learnsets/gen_8.h
+src/data/pokemon/level_up_learnsets/gen_3.h
+src/data/pokemon/level_up_learnsets/gen_6.h
+src/data/pokemon/level_up_learnsets/gen_4.h
+src/data/pokemon/level_up_learnsets/gen_2.h
+src/data/pokemon/level_up_learnsets/gen_7.h
+src/data/pokemon/species_info/gen_4_families.h
+src/data/pokemon/species_info/gen_5_families.h
+src/data/pokemon/species_info/gen_8_families.h
+src/data/pokemon/species_info/gen_3_families.h
+src/data/pokemon/species_info/gen_6_families.h
+src/data/pokemon/species_info/shared_front_pic_anims.h
+src/data/pokemon/species_info/gen_9_families.h
+src/data/pokemon/species_info/gen_1_families.h
+src/data/pokemon/species_info/shared_dex_text.h
+src/data/pokemon/species_info/gen_2_families.h
+src/data/pokemon/species_info/gen_7_families.h
+
+=== Files in src/data/graphics ===
+src/data/graphics/pokemon.h
+
+=== Files in include/constants ===
+include/constants/vars.h
+include/constants/rock_smash_item_tables.h
+include/constants/battle.h
+include/constants/berries.h
+include/constants/apricorn_tree.h
+include/constants/battle_stat_change.h
+include/constants/battle_partner.h
+include/constants/battle_end_turn.h
+include/constants/battle_palace.h
+include/constants/teaching_types.h
+include/constants/map_types.h
+include/constants/egg_ids.h
+include/constants/battle_move_resolution.h
+include/constants/pokemon.h
+include/constants/trainers.h
+include/constants/berry.h
+include/constants/tms_hms.h
+include/constants/roulette.h
+include/constants/trade.h
+include/constants/battle_frontier_trainers.h
+include/constants/mass_outbreak.h
+include/constants/mauville_old_man.h
+include/constants/apprentice.h
+include/constants/cable_club.h
+include/constants/siirtc.h
+include/constants/event_object_movement.h
+include/constants/safaris.h
+include/constants/hold_effects.h
+include/constants/rtc.h
+include/constants/trainer_hill.h
+include/constants/cries.h
+include/constants/battle_arena.h
+include/constants/heal_locations.h
+include/constants/battle_anim.h
+include/constants/battle_tent.h
+include/constants/field_move.h
+include/constants/battle_util.h
+include/constants/trainer_card.h
+include/constants/game_stat.h
+include/constants/.gitignore
+include/constants/map_event_ids.h
+include/constants/difficulty.h
+include/constants/vars_frlg.h
+include/constants/rgb.h
+include/constants/sound.h
+include/constants/battle_tent_mons.h
+include/constants/battle_pike.h
+include/constants/global.h
+include/constants/battle_tent_trainers.h
+include/constants/battle_info.h
+include/constants/contest.h
+include/constants/battle_frontier.h
+include/constants/tv.h
+include/constants/followers.h
+include/constants/speaker_names.h
+include/constants/battle_string_ids.h
+include/constants/script_menu.h
+include/constants/maps.h
+include/constants/trainer_fan_club.h
+include/constants/follower_npc.h
+include/constants/battle_pyramid.h
+include/constants/battle_script_commands.h
+include/constants/trainer_tower.h
+include/constants/species.h
+include/constants/union_room.h
+include/constants/pokeball.h
+include/constants/battle_tower.h
+include/constants/battle_dome.h
+include/constants/battle_move_effects.h
+include/constants/field_weather.h
+include/constants/regions.h
+include/constants/pokemon_size_record.h
+include/constants/battle_anim_scripts.h
+include/constants/slot_machine.h
+include/constants/map_scripts.h
+include/constants/flags_frlg.h
+include/constants/battle_z_move_effects.h
+include/constants/battle_set_effect.h
+include/constants/easy_chat.h
+include/constants/event_bg.h
+include/constants/metatile_labels.h
+include/constants/items.h
+include/constants/opponents_frlg.h
+include/constants/battle_factory.h
+include/constants/flags.h
+include/constants/battle_switch_in.h
+include/constants/expansion.h
+include/constants/coins.h
+include/constants/pokemon_sprite_visualizer.h
+include/constants/songs.h
+include/constants/item.h
+include/constants/bxpy.h
+include/constants/characters.h
+include/constants/item_effects.h
+include/constants/lilycove_lady.h
+include/constants/pokemon_icon.h
+include/constants/opponents.h
+include/constants/random_mon_generation.h
+include/constants/abilities.h
+include/constants/event_objects.h
+include/constants/battle_ai.h
+include/constants/trainer_types.h
+include/constants/metatile_behaviors_frlg.h
+include/constants/decorations.h
+include/constants/weather.h
+include/constants/comparison_operators.h
+include/constants/form_change_types.h
+include/constants/wild_encounter.h
+include/constants/metatile_behaviors.h
+include/constants/party_menu.h
+include/constants/secret_bases.h
+include/constants/config_changes.h
+include/constants/moves.h
+include/constants/region_map_sections.h
+include/constants/map_groups.h
+include/constants/layouts.h
+include/constants/battle_special.h
+include/constants/field_tasks.h
+include/constants/pokedex.h
+include/constants/field_effects.h
+include/constants/move_relearner.h
+include/constants/daycare.h
+include/constants/rematches.h
+include/constants/field_poison.h
+include/constants/seagallop.h
+include/constants/frontier_util.h
+include/constants/field_specials.h
+include/constants/fame_checker.h
+include/constants/mystery_gift.h
+include/constants/script_commands.h
+include/constants/battle_frontier_mons.h
+include/constants/trainer_slide.h
+
+=== Files in graphics/pokemon/treecko ===
+graphics/pokemon/treecko/anim_front_gba.png
+graphics/pokemon/treecko/normal_gba.pal
+graphics/pokemon/treecko/icon_gba.png
+graphics/pokemon/treecko/back.png
+graphics/pokemon/treecko/overworld_shiny.pal
+graphics/pokemon/treecko/back_gba.png
+graphics/pokemon/treecko/overworld.png
+graphics/pokemon/treecko/icon.png
+graphics/pokemon/treecko/footprint.png
+graphics/pokemon/treecko/anim_front.png
+graphics/pokemon/treecko/normal.pal
+graphics/pokemon/treecko/overworld_normal.pal
+graphics/pokemon/treecko/shiny.pal
+graphics/pokemon/treecko/shiny_gba.pal
+
+=== src/data/pokemon/teachable_learnsets.h ===
+NCE,
+    MOVE_THUNDER_WAVE,
+    MOVE_UNAVAILABLE,
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const u16 sTreeckoTeachableLearnset[] = {
+    MOVE_AERIAL_ACE,
+    MOVE_ATTRACT,
+    MOVE_BRICK_BREAK,
+    MOVE_BULLET_SEED,
+    MOVE_CUT,
+    MOVE_DIG,
+    MOVE_DOUBLE_TEAM,
+    MOVE_FACADE,
+    MOVE_FLASH,
+    MOVE_FOCUS_PUNCH,
+    MOVE_FRUSTRATION,
+    MOVE_GIGA_DRAIN,
+    MOVE_HIDDEN_POWER,
+    MOVE_IRON_TAIL,
+    MOVE_PROTECT,
+    MOVE_REST,
+    MOVE_RETURN,
+    MOVE_ROCK_SMASH,
+    MOVE_ROCK_TOMB,
+    MOVE_SAFEGUARD,
+    MOVE_SECRET_POWER,
+    MOVE_SOLAR_BEAM,
+    MOVE_STRENGTH,
+    MOVE_SUNNY_DAY,
+    MOVE_THIEF,
+    MOVE_TOXIC,
+    MOVE_BODY_SLAM,
+    MOVE_COUNTER,
+    MOVE_DOUBLE_EDGE,
+    MOVE_DYNAMIC_PUNCH,
+    MOVE_ENDURE,
+    MOVE_FURY_CUTTER,
+    MOVE_MEGA_KICK,
+    MOVE_MEGA_PUNCH,
+    MOVE_MIMIC,
+    MOVE_MUD_SLAP,
+    MOVE_ROCK_SLIDE,
+    MOVE_SEISMIC_TOSS,
+    MOVE_SLEEP_TALK,
+    MOVE_SNORE,
+    MOVE_SUBSTITUTE,
+    MOVE_SWAGGER,
+    MOVE_SWIFT,
+    MOVE_SWORDS_DANCE,
+    MOVE_THUNDER_PUNCH,
+    MOVE_UNAVAILABLE,
+};
+
+static const u16 sGrovyleTeachableLearnset[] = {
+    MOVE_AERIAL_ACE,
+    MOVE_ATTRACT,
+    MOVE_BRICK_BREAK,
+    MOVE_BULLET_SEED,
+    MOVE_CUT,
+    MOVE_DIG,
+    MOVE_DOUBLE_TEAM,
+    MOVE_FACADE,
+    MOVE_FLASH,
+    MOVE_FOCUS_PUNCH,
+    MOVE_FRUSTRATION,
+    MOVE_GIGA_DRAIN,
+    MOVE_HIDDEN_POWER,
+    MOVE_IRON_TAIL,
+    MOVE_PROTECT,
+    MOVE_REST,
+    MOVE_RETURN,
+    MOVE_ROCK_SMASH,
+    MOVE_ROCK_TOMB,
+    MOVE_SAFEGUARD,
+    MOVE_SECRET_POWER,
+    MOVE_SOLAR_BEAM,
+    MOVE_STRENGTH,
+    MOVE_SUNNY_DAY,
+    MOVE_THIEF,
+    MOVE_TOXIC,
+    MOVE_BODY_SLAM,
+    MOVE_COUNTER,
+    MOVE_DOUBLE_EDGE,
+    MOVE_DYNAMIC_PUNCH,
+    MOVE_ENDURE,
+    MOVE_FURY_CUTTER,
+    MOVE_MEGA_KICK,
+    MOVE_MEGA_PUNCH,
+    MOVE_MIMIC,
+    MOVE_MUD_SLAP,
+    MOVE_ROCK_SLIDE,
+    MOVE_SEISMIC_TOSS,
+    MOVE_SLEEP_TALK,
+    MOVE_SNORE,
+    MOVE_SUBSTITUTE,
+    MOVE_SWAGGER,
+    MOVE_SWIFT,
+ 
+
+=== src/data/pokemon/egg_moves.h ===
+ROCK,
+    MOVE_IRON_TAIL,
+    MOVE_UNAVAILABLE,
+};
+#endif //P_FAMILY_LARVITAR
+
+#if P_FAMILY_TREECKO
+static const u16 sTreeckoEggMoveLearnset[] = {
+    MOVE_CRUNCH,
+    MOVE_MUD_SPORT,
+    MOVE_ENDEAVOR,
+    MOVE_LEECH_SEED,
+    MOVE_DRAGON_BREATH,
+    MOVE_CRUSH_CLAW,
+    MOVE_WORRY_SEED,
+    MOVE_DOUBLE_KICK,
+    MOVE_GRASS_WHISTLE,
+    MOVE_SYNTHESIS,
+    MOVE_MAGICAL_LEAF,
+    MOVE_LEAF_STORM,
+    MOVE_RAZOR_WIND,
+    MOVE_BULLET_SEED,
+    MOVE_NATURAL_GIFT,
+    MOVE_GRASSY_TERRAIN,
+    MOVE_UNAVAILABLE,
+};
+#endif //P_FAMILY_TREECKO
+
+#if P_FAMILY_TORCHIC
+static const u16 sTorchicEggMoveLearnset[] = {
+    MOVE_COUNTER,
+    MOVE_REVERSAL,
+    MOVE_ENDURE,
+    MOVE_SMELLING_SALTS,
+    MOVE_CRUSH_CLAW,
+    MOVE_BATON_PASS,
+    MOVE_AGILITY,
+    MOVE_NIGHT_SLASH,
+    MOVE_LAST_RESORT,
+    MOVE_FEINT,
+    MOVE_FEATHER_DANCE,
+    MOVE_CURSE,
+    MOVE_FLAME_BURST,
+    MOVE_LOW_KICK,
+    MOVE_UNAVAILABLE,
+};
+#endif //P_FAMILY_TORCHIC
+
+#if P_FAMILY_MUDKIP
+static const u16 sMudkipEggMoveLearnset[] = {
+    MOVE_REFRESH,
+    MOVE_UPROAR,
+    MOVE_CURSE,
+    MOVE_STOMP,
+    MOVE_ICE_BALL,
+    MOVE_MIRROR_COAT,
+    MOVE_COUNTER,
+    MOVE_ANCIENT_POWER,
+    MOVE_WHIRLPOOL,
+    MOVE_BITE,
+    MOVE_DOUBLE_EDGE,
+    MOVE_MUD_BOMB,
+    MOVE_YAWN,
+    MOVE_SLUDGE,
+    MOVE_AVALANCHE,
+    MOVE_WIDE_GUARD,
+    MOVE_BARRIER,
+    MOVE_UNAVAILABLE,
+};
+#endif //P_FAMILY_MUDKIP
+
+#if P_FAMILY_POOCHYENA
+static const u16 sPoochyenaEggMoveLearnset[] = {
+    MOVE_ASTONISH,
+    MOVE_POISON_FANG,
+    MOVE_COVET,
+    MOVE_LEER,
+    MOVE_YAWN,
+    MOVE_SUCKER_PUNCH,
+    MOVE_ICE_FANG,
+    MOVE_FIRE_FANG,
+    MOVE_THUNDER_FANG,
+    MOVE_ME_FIRST,
+    MOVE_SNATCH,
+    MOVE_SLEEP_TALK,
+    MOVE_PLAY_ROUGH,
+    MOVE_UNAVAILABLE,
+};
+#endif //P_FAMILY_POOCHYENA
+
+#if P_FAMILY_ZIGZAGOON
+static const u16 sZigzagoonEggMoveLearnset[] = {
+    MOVE_CHARM,
+    MOVE_PURSUIT,
+    MOVE_TICKLE,
+    MOVE_TRICK,
+    MOVE_HELPING_HAND,
+    MOVE_MUD_SLAP,
+    MO
+
+=== src/data/pokemon/level_up_learnsets/gen_5.h ===
+L_UP_MOVE(91, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(21, MOVE_SCREECH),
+    LEVEL_UP_MOVE(26, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(31, MOVE_AGILITY),
+    LEVEL_UP_MOVE(36, MOVE_SLAM),
+    LEVEL_UP_MOVE(41, MOVE_DETECT),
+    LEVEL_UP_MOVE(46, MOVE_GIGA_DRAIN),
+    LEVEL_UP_MOVE(51, MOVE_ENERGY_BALL),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(41, MOVE_SLAM),
+    LEVEL_UP_MOVE(47, MOVE_DETECT),
+    LEVEL_UP_MOVE(53, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE(59, MOVE_LEAF_STORM),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_NIGHT_SLASH),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_X_SCISSOR),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(43, MOVE_SLAM),
+    LEVEL_UP_MOVE(51, MOVE_DETECT),
+    LEVEL_UP_MOVE(59, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE(67, MOVE_LEAF_STORM),
+  
+
+=== src/data/pokemon/level_up_learnsets/gen_1.h ===
+L_UP_MOVE(50, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(21, MOVE_SCREECH),
+    LEVEL_UP_MOVE(26, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(31, MOVE_AGILITY),
+    LEVEL_UP_MOVE(36, MOVE_SLAM),
+    LEVEL_UP_MOVE(41, MOVE_DETECT),
+    LEVEL_UP_MOVE(46, MOVE_GIGA_DRAIN),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(41, MOVE_SLAM),
+    LEVEL_UP_MOVE(47, MOVE_DETECT),
+    LEVEL_UP_MOVE(53, MOVE_FALSE_SWIPE),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(43, MOVE_SLAM),
+    LEVEL_UP_MOVE(51, MOVE_DETECT),
+    LEVEL_UP_MOVE(59, MOVE_FALSE_SWIPE),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_TREECKO
+
+#if P_FAMILY_TORCHIC
+static const struct LevelUpMove sTorchicLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_SCRAT
+
+=== src/data/pokemon/level_up_learnsets/gen_9.h ===
+_UP_MOVE(100, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 3, MOVE_LEAFAGE),
+    LEVEL_UP_MOVE( 6, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 9, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(12, MOVE_DETECT),
+    LEVEL_UP_MOVE(15, MOVE_QUICK_GUARD),
+    LEVEL_UP_MOVE(18, MOVE_ASSURANCE),
+    LEVEL_UP_MOVE(21, MOVE_GIGA_DRAIN),
+    LEVEL_UP_MOVE(24, MOVE_SLAM),
+    LEVEL_UP_MOVE(27, MOVE_DOUBLE_TEAM),
+    LEVEL_UP_MOVE(30, MOVE_ENERGY_BALL),
+    LEVEL_UP_MOVE(33, MOVE_SCREECH),
+    LEVEL_UP_MOVE(36, MOVE_ENDEAVOR),
+    LEVEL_UP_MOVE(39, MOVE_LEAF_STORM),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE( 1, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE( 1, MOVE_X_SCISSOR),
+    LEVEL_UP_MOVE( 1, MOVE_ENERGY_BALL),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 1, MOVE_LEAFAGE),
+    LEVEL_UP_MOVE( 9, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(12, MOVE_DETECT),
+    LEVEL_UP_MOVE(15, MOVE_QUICK_GUARD),
+    LEVEL_UP_MOVE(20, MOVE_ASSURANCE),
+    LEVEL_UP_MOVE(25, MOVE_GIGA_DRAIN),
+    LEVEL_UP_MOVE(30, MOVE_SLAM),
+    LEVEL_UP_MOVE(35, MOVE_DOUBLE_TEAM),
+    LEVEL_UP_MOVE(40, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(45, MOVE_SCREECH),
+    LEVEL_UP_MOVE(50, MOVE_ENDEAVOR),
+    LEVEL_UP_MOVE(55, MOVE_LEAF_STORM),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 0, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE( 1, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE( 1, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE( 1, MOVE_X_SCISSOR),
+    LEVEL_UP_MOVE( 1, MOVE_ENERGY_BALL),
+    LEVEL_UP_MOVE( 1, MOVE_SHED_TAIL),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    L
+
+=== src/data/pokemon/level_up_learnsets/gen_8.h ===
+_UP_MOVE(100, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 3, MOVE_LEAFAGE),
+    LEVEL_UP_MOVE( 6, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 9, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(12, MOVE_DETECT),
+    LEVEL_UP_MOVE(15, MOVE_QUICK_GUARD),
+    LEVEL_UP_MOVE(18, MOVE_ASSURANCE),
+    LEVEL_UP_MOVE(21, MOVE_GIGA_DRAIN),
+    LEVEL_UP_MOVE(24, MOVE_SLAM),
+    LEVEL_UP_MOVE(27, MOVE_DOUBLE_TEAM),
+    LEVEL_UP_MOVE(30, MOVE_ENERGY_BALL),
+    LEVEL_UP_MOVE(33, MOVE_SCREECH),
+    LEVEL_UP_MOVE(36, MOVE_ENDEAVOR),
+    LEVEL_UP_MOVE(39, MOVE_LEAF_STORM),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE( 1, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE( 1, MOVE_X_SCISSOR),
+    LEVEL_UP_MOVE( 1, MOVE_ENERGY_BALL),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_LEAFAGE),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 9, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(12, MOVE_DETECT),
+    LEVEL_UP_MOVE(15, MOVE_QUICK_GUARD),
+    LEVEL_UP_MOVE(20, MOVE_ASSURANCE),
+    LEVEL_UP_MOVE(25, MOVE_GIGA_DRAIN),
+    LEVEL_UP_MOVE(30, MOVE_SLAM),
+    LEVEL_UP_MOVE(35, MOVE_DOUBLE_TEAM),
+    LEVEL_UP_MOVE(40, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(45, MOVE_SCREECH),
+    LEVEL_UP_MOVE(50, MOVE_ENDEAVOR),
+    LEVEL_UP_MOVE(55, MOVE_LEAF_STORM),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 0, MOVE_DUAL_CHOP),
+    LEVEL_UP_MOVE( 1, MOVE_DUAL_CHOP),
+    LEVEL_UP_MOVE( 1, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE( 1, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE( 1, MOVE_X_SCISSOR),
+    LEVEL_UP_MOVE( 1, MOVE_ENERGY_BALL),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LE
+
+=== src/data/pokemon/level_up_learnsets/gen_3.h ===
+L_UP_MOVE(50, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(21, MOVE_SCREECH),
+    LEVEL_UP_MOVE(26, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(31, MOVE_AGILITY),
+    LEVEL_UP_MOVE(36, MOVE_SLAM),
+    LEVEL_UP_MOVE(41, MOVE_DETECT),
+    LEVEL_UP_MOVE(46, MOVE_GIGA_DRAIN),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(41, MOVE_SLAM),
+    LEVEL_UP_MOVE(47, MOVE_DETECT),
+    LEVEL_UP_MOVE(53, MOVE_FALSE_SWIPE),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(43, MOVE_SLAM),
+    LEVEL_UP_MOVE(51, MOVE_DETECT),
+    LEVEL_UP_MOVE(59, MOVE_FALSE_SWIPE),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_TREECKO
+
+#if P_FAMILY_TORCHIC
+static const struct LevelUpMove sTorchicLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_SCRAT
+
+=== src/data/pokemon/level_up_learnsets/gen_6.h ===
+L_UP_MOVE(91, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 5, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 9, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(13, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(21, MOVE_GIGA_DRAIN),
+    LEVEL_UP_MOVE(25, MOVE_AGILITY),
+    LEVEL_UP_MOVE(29, MOVE_SLAM),
+    LEVEL_UP_MOVE(33, MOVE_DETECT),
+    LEVEL_UP_MOVE(37, MOVE_ENERGY_BALL),
+    LEVEL_UP_MOVE(41, MOVE_QUICK_GUARD),
+    LEVEL_UP_MOVE(45, MOVE_ENDEAVOR),
+    LEVEL_UP_MOVE(49, MOVE_SCREECH),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 5, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 9, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(13, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(18, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(28, MOVE_AGILITY),
+    LEVEL_UP_MOVE(33, MOVE_SLAM),
+    LEVEL_UP_MOVE(38, MOVE_DETECT),
+    LEVEL_UP_MOVE(43, MOVE_X_SCISSOR),
+    LEVEL_UP_MOVE(48, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE(53, MOVE_QUICK_GUARD),
+    LEVEL_UP_MOVE(58, MOVE_LEAF_STORM),
+    LEVEL_UP_MOVE(63, MOVE_SCREECH),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_LEAF_STORM),
+    LEVEL_UP_MOVE( 1, MOVE_NIGHT_SLASH),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 5, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 9, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(13, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(18, M
+
+=== src/data/pokemon/level_up_learnsets/gen_4.h ===
+L_UP_MOVE(91, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(21, MOVE_SCREECH),
+    LEVEL_UP_MOVE(26, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(31, MOVE_AGILITY),
+    LEVEL_UP_MOVE(36, MOVE_SLAM),
+    LEVEL_UP_MOVE(41, MOVE_DETECT),
+    LEVEL_UP_MOVE(46, MOVE_GIGA_DRAIN),
+    LEVEL_UP_MOVE(51, MOVE_ENERGY_BALL),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(41, MOVE_SLAM),
+    LEVEL_UP_MOVE(47, MOVE_DETECT),
+    LEVEL_UP_MOVE(53, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE(59, MOVE_LEAF_STORM),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_NIGHT_SLASH),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_X_SCISSOR),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(43, MOVE_SLAM),
+    LEVEL_UP_MOVE(51, MOVE_DETECT),
+    LEVEL_UP_MOVE(59, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE(67, MOVE_LEAF_STORM),
+  
+
+=== src/data/pokemon/level_up_learnsets/gen_2.h ===
+L_UP_MOVE(50, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(21, MOVE_SCREECH),
+    LEVEL_UP_MOVE(26, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(31, MOVE_AGILITY),
+    LEVEL_UP_MOVE(36, MOVE_SLAM),
+    LEVEL_UP_MOVE(41, MOVE_DETECT),
+    LEVEL_UP_MOVE(46, MOVE_GIGA_DRAIN),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(41, MOVE_SLAM),
+    LEVEL_UP_MOVE(47, MOVE_DETECT),
+    LEVEL_UP_MOVE(53, MOVE_FALSE_SWIPE),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 6, MOVE_ABSORB),
+    LEVEL_UP_MOVE(11, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(16, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_SCREECH),
+    LEVEL_UP_MOVE(29, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(35, MOVE_AGILITY),
+    LEVEL_UP_MOVE(43, MOVE_SLAM),
+    LEVEL_UP_MOVE(51, MOVE_DETECT),
+    LEVEL_UP_MOVE(59, MOVE_FALSE_SWIPE),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_TREECKO
+
+#if P_FAMILY_TORCHIC
+static const struct LevelUpMove sTorchicLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_SCRAT
+
+=== src/data/pokemon/level_up_learnsets/gen_7.h ===
+L_UP_MOVE(91, MOVE_PERISH_SONG),
+    LEVEL_UP_END
+};
+#endif //P_FAMILY_CELEBI
+
+#if P_FAMILY_TREECKO
+static const struct LevelUpMove sTreeckoLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 5, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 9, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(13, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(17, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(21, MOVE_GIGA_DRAIN),
+    LEVEL_UP_MOVE(25, MOVE_AGILITY),
+    LEVEL_UP_MOVE(29, MOVE_SLAM),
+    LEVEL_UP_MOVE(33, MOVE_DETECT),
+    LEVEL_UP_MOVE(37, MOVE_ENERGY_BALL),
+    LEVEL_UP_MOVE(41, MOVE_QUICK_GUARD),
+    LEVEL_UP_MOVE(45, MOVE_ENDEAVOR),
+    LEVEL_UP_MOVE(49, MOVE_SCREECH),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sGrovyleLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 0, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE( 1, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 5, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 9, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE(13, MOVE_MEGA_DRAIN),
+    LEVEL_UP_MOVE(18, MOVE_PURSUIT),
+    LEVEL_UP_MOVE(23, MOVE_LEAF_BLADE),
+    LEVEL_UP_MOVE(28, MOVE_AGILITY),
+    LEVEL_UP_MOVE(33, MOVE_SLAM),
+    LEVEL_UP_MOVE(38, MOVE_DETECT),
+    LEVEL_UP_MOVE(43, MOVE_X_SCISSOR),
+    LEVEL_UP_MOVE(48, MOVE_FALSE_SWIPE),
+    LEVEL_UP_MOVE(53, MOVE_QUICK_GUARD),
+    LEVEL_UP_MOVE(58, MOVE_LEAF_STORM),
+    LEVEL_UP_MOVE(63, MOVE_SCREECH),
+    LEVEL_UP_END
+};
+
+static const struct LevelUpMove sSceptileLevelUpLearnset[] = {
+    LEVEL_UP_MOVE( 0, MOVE_DUAL_CHOP),
+    LEVEL_UP_MOVE( 1, MOVE_DUAL_CHOP),
+    LEVEL_UP_MOVE( 1, MOVE_FURY_CUTTER),
+    LEVEL_UP_MOVE( 1, MOVE_LEAF_STORM),
+    LEVEL_UP_MOVE( 1, MOVE_NIGHT_SLASH),
+    LEVEL_UP_MOVE( 1, MOVE_POUND),
+    LEVEL_UP_MOVE( 1, MOVE_LEER),
+    LEVEL_UP_MOVE( 1, MOVE_ABSORB),
+    LEVEL_UP_MOVE( 1, MOVE_QUICK_ATTACK),
+    LEVEL_UP_MOVE( 5, 
+
+=== src/data/pokemon/species_info/gen_3_families.h ===
+RC_LARGE,
+        .palette = gMonPalette_Treecko,
+        .shinyPalette = gMonShinyPalette_Treecko,
+        .iconSprite = gMonIcon_Treecko,
+        .iconPalIndex = 1,
+        .pokemonJumpType = PKMN_JUMP_TYPE_FAST,
+        SHADOW(-3, 4, SHADOW_SIZE_S)
+        FOOTPRINT(Treecko)
+        OVERWORLD(
+            sPicTable_Treecko,
+            SIZE_32x32,
+            SHADOW_SIZE_M,
+            TRACKS_FOOT,
+            sAnimTable_Following,
+            gOverworldPalette_Treecko,
+            gShinyOverworldPalette_Treecko
+        )
+        .levelUpLearnset = sTreeckoLevelUpLearnset,
+        .teachableLearnset = sTreeckoTeachableLearnset,
+        .eggMoveLearnset = sTreeckoEggMoveLearnset,
+        .evolutions = EVOLUTION({EVO_LEVEL, 16, SPECIES_GROVYLE}),
+    },
+
+    [SPECIES_GROVYLE] =
+    {
+        .baseHP        = 50,
+        .baseAttack    = 65,
+        .baseDefense   = 45,
+        .baseSpeed     = 95,
+        .baseSpAttack  = 85,
+        .baseSpDefense = 65,
+        .types = MON_TYPES(TYPE_GRASS),
+        .catchRate = 45,
+        .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 142 : 141,
+        .evYield_Speed = 2,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_SLOW,
+        .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
+        .abilities = { ABILITY_OVERGROW, ABILITY_NONE, ABILITY_UNBURDEN },
+        .bodyColor = BODY_COLOR_GREEN,
+        .speciesName = _("Grovyle"),
+        .cryId = CRY_GROVYLE,
+        .natDexNum = NATIONAL_DEX_GROVYLE,
+        .categoryName = _("Wood Gecko"),
+        .height = 9,
+        .weight = 216,
+        .description = COMPOUND_STRING(
+            "Leaves grow out of this Pokémon's body.\n"
+            "They help obscure a Grovyle from the eyes\n"
+            "of its enemies while it is in a thickly\n"
+            "overgrown forest."),
+        .pokemonScale = 360,
+
+
+=== src/data/pokemon/species_info/gen_3_families.h ===
+lowing,
+            gOverworldPalette_Treecko,
+            gShinyOverworldPalette_Treecko
+        )
+        .levelUpLearnset = sTreeckoLevelUpLearnset,
+        .teachableLearnset = sTreeckoTeachableLearnset,
+        .eggMoveLearnset = sTreeckoEggMoveLearnset,
+        .evolutions = EVOLUTION({EVO_LEVEL, 16, SPECIES_GROVYLE}),
+    },
+
+    [SPECIES_GROVYLE] =
+    {
+        .baseHP        = 50,
+        .baseAttack    = 65,
+        .baseDefense   = 45,
+        .baseSpeed     = 95,
+        .baseSpAttack  = 85,
+        .baseSpDefense = 65,
+        .types = MON_TYPES(TYPE_GRASS),
+        .catchRate = 45,
+        .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 142 : 141,
+        .evYield_Speed = 2,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_SLOW,
+        .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
+        .abilities = { ABILITY_OVERGROW, ABILITY_NONE, ABILITY_UNBURDEN },
+        .bodyColor = BODY_COLOR_GREEN,
+        .speciesName = _("Grovyle"),
+        .cryId = CRY_GROVYLE,
+        .natDexNum = NATIONAL_DEX_GROVYLE,
+        .categoryName = _("Wood Gecko"),
+        .height = 9,
+        .weight = 216,
+        .description = COMPOUND_STRING(
+            "Leaves grow out of this Pokémon's body.\n"
+            "They help obscure a Grovyle from the eyes\n"
+            "of its enemies while it is in a thickly\n"
+            "overgrown forest."),
+        .pokemonScale = 360,
+        .pokemonOffset = 5,
+        .trainerScale = 256,
+        .trainerOffset = 0,
+        .frontPic = gMonFrontPic_Grovyle,
+        .frontPicSize = MON_COORDS_SIZE(64, 56),
+        .frontPicYOffset = P_GBA_STYLE_SPECIES_GFX ? 4 : 5,
+        .frontAnimFrames = ANIM_FRAMES(
+            ANIMCMD_FRAME(0, 10),
+            ANIMCMD_FRAME(1, 18),
+            ANIMCMD_FRAME(0, 7),
+            ANIMCMD_FRAME(1, 12),
+            ANIMCMD_FRAME(0, 6)
+
+=== src/data/pokemon/species_info/gen_3_families.h ===
+       gShinyOverworldPalette_Treecko
+        )
+        .levelUpLearnset = sTreeckoLevelUpLearnset,
+        .teachableLearnset = sTreeckoTeachableLearnset,
+        .eggMoveLearnset = sTreeckoEggMoveLearnset,
+        .evolutions = EVOLUTION({EVO_LEVEL, 16, SPECIES_GROVYLE}),
+    },
+
+    [SPECIES_GROVYLE] =
+    {
+        .baseHP        = 50,
+        .baseAttack    = 65,
+        .baseDefense   = 45,
+        .baseSpeed     = 95,
+        .baseSpAttack  = 85,
+        .baseSpDefense = 65,
+        .types = MON_TYPES(TYPE_GRASS),
+        .catchRate = 45,
+        .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 142 : 141,
+        .evYield_Speed = 2,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_SLOW,
+        .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
+        .abilities = { ABILITY_OVERGROW, ABILITY_NONE, ABILITY_UNBURDEN },
+        .bodyColor = BODY_COLOR_GREEN,
+        .speciesName = _("Grovyle"),
+        .cryId = CRY_GROVYLE,
+        .natDexNum = NATIONAL_DEX_GROVYLE,
+        .categoryName = _("Wood Gecko"),
+        .height = 9,
+        .weight = 216,
+        .description = COMPOUND_STRING(
+            "Leaves grow out of this Pokémon's body.\n"
+            "They help obscure a Grovyle from the eyes\n"
+            "of its enemies while it is in a thickly\n"
+            "overgrown forest."),
+        .pokemonScale = 360,
+        .pokemonOffset = 5,
+        .trainerScale = 256,
+        .trainerOffset = 0,
+        .frontPic = gMonFrontPic_Grovyle,
+        .frontPicSize = MON_COORDS_SIZE(64, 56),
+        .frontPicYOffset = P_GBA_STYLE_SPECIES_GFX ? 4 : 5,
+        .frontAnimFrames = ANIM_FRAMES(
+            ANIMCMD_FRAME(0, 10),
+            ANIMCMD_FRAME(1, 18),
+            ANIMCMD_FRAME(0, 7),
+            ANIMCMD_FRAME(1, 12),
+            ANIMCMD_FRAME(0, 6),
+        ),
+        .frontAnimId = ANIM_V_STRETCH,
+    
+
+=== src/data/pokemon/species_info/gen_3_families.h ===
+.levelUpLearnset = sTreeckoLevelUpLearnset,
+        .teachableLearnset = sTreeckoTeachableLearnset,
+        .eggMoveLearnset = sTreeckoEggMoveLearnset,
+        .evolutions = EVOLUTION({EVO_LEVEL, 16, SPECIES_GROVYLE}),
+    },
+
+    [SPECIES_GROVYLE] =
+    {
+        .baseHP        = 50,
+        .baseAttack    = 65,
+        .baseDefense   = 45,
+        .baseSpeed     = 95,
+        .baseSpAttack  = 85,
+        .baseSpDefense = 65,
+        .types = MON_TYPES(TYPE_GRASS),
+        .catchRate = 45,
+        .expYield = (P_UPDATED_EXP_YIELDS >= GEN_5) ? 142 : 141,
+        .evYield_Speed = 2,
+        .genderRatio = PERCENT_FEMALE(12.5),
+        .eggCycles = 20,
+        .friendship = STANDARD_FRIENDSHIP,
+        .growthRate = GROWTH_MEDIUM_SLOW,
+        .eggGroups = MON_EGG_GROUPS(EGG_GROUP_MONSTER, EGG_GROUP_DRAGON),
+        .abilities = { ABILITY_OVERGROW, ABILITY_NONE, ABILITY_UNBURDEN },
+        .bodyColor = BODY_COLOR_GREEN,
+        .speciesName = _("Grovyle"),
+        .cryId = CRY_GROVYLE,
+        .natDexNum = NATIONAL_DEX_GROVYLE,
+        .categoryName = _("Wood Gecko"),
+        .height = 9,
+        .weight = 216,
+        .description = COMPOUND_STRING(
+            "Leaves grow out of this Pokémon's body.\n"
+            "They help obscure a Grovyle from the eyes\n"
+            "of its enemies while it is in a thickly\n"
+            "overgrown forest."),
+        .pokemonScale = 360,
+        .pokemonOffset = 5,
+        .trainerScale = 256,
+        .trainerOffset = 0,
+        .frontPic = gMonFrontPic_Grovyle,
+        .frontPicSize = MON_COORDS_SIZE(64, 56),
+        .frontPicYOffset = P_GBA_STYLE_SPECIES_GFX ? 4 : 5,
+        .frontAnimFrames = ANIM_FRAMES(
+            ANIMCMD_FRAME(0, 10),
+            ANIMCMD_FRAME(1, 18),
+            ANIMCMD_FRAME(0, 7),
+            ANIMCMD_FRAME(1, 12),
+            ANIMCMD_FRAME(0, 6),
+        ),
+        .frontAnimId = ANIM_V_STRETCH,
+        .backPic = gMonBackPic_Grovyle,
+        .backPic
+
+=== src/data/graphics/pokemon.h ===
+treecko/shiny_gba.pal", ".gbapal");
+#endif //P_GBA_STYLE_SPECIES_GFX
+#if !P_GBA_STYLE_SPECIES_ICONS
+    const u8 gMonIcon_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/icon.png", ".4bpp.rlfast");
+#else
+    const u8 gMonIcon_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/icon_gba.png", ".4bpp.rlfast");
+#endif //P_GBA_STYLE_SPECIES_ICONS
+#if P_FOOTPRINTS
+    const u8 gMonFootprint_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/footprint.png", ".1bpp");
+#endif //P_FOOTPRINTS
+#if OW_POKEMON_OBJECT_EVENTS
+    const u32 gObjectEventPic_Treecko[] = INCGFX_COMP("graphics/pokemon/treecko/overworld.png", ".4bpp", "-mwidth 4 -mheight 4");
+#if OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+    const u16 gOverworldPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/overworld_normal.pal", ".gbapal");
+    const u16 gShinyOverworldPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/overworld_shiny.pal", ".gbapal");
+#endif //OW_PKMN_OBJECTS_SHARE_PALETTES
+#endif //OW_POKEMON_OBJECT_EVENTS
+
+#if !P_GBA_STYLE_SPECIES_GFX
+    const u32 gMonFrontPic_Grovyle[] = INCGFX_U32("graphics/pokemon/grovyle/anim_front.png", ".4bpp.smol");
+    const u16 gMonPalette_Grovyle[] = INCGFX_U16("graphics/pokemon/grovyle/normal.pal", ".gbapal");
+    const u32 gMonBackPic_Grovyle[] = INCGFX_U32("graphics/pokemon/grovyle/back.png", ".4bpp.smol");
+    const u16 gMonShinyPalette_Grovyle[] = INCGFX_U16("graphics/pokemon/grovyle/shiny.pal", ".gbapal");
+#else
+    const u32 gMonFrontPic_Grovyle[] = INCGFX_U32("graphics/pokemon/grovyle/anim_front_gba.png", ".4bpp.smol");
+    const u16 gMonPalette_Grovyle[] = INCGFX_U16("graphics/pokemon/grovyle/normal_gba.pal", ".gbapal");
+    const u32 gMonBackPic_Grovyle[] = INCGFX_U32("graphics/pokemon/grovyle/back_gba.png", ".4bpp.smol");
+    const u16 gMonShinyPalette_Grovyle[] = INCGFX_U16("graphics/pokemon/grovyle/shiny_gba.pal", ".gbapal");
+#endif //P_GBA_STYLE_SPECIES_GFX
+#if !P_GBA_STYLE_SPECIES_ICONS
+    const u8 gMonIcon_Grovyle[] = INCG
+
+=== src/data/graphics/pokemon.h ===
+const u8 gMonIcon_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/icon.png", ".4bpp.rlfast");
+#else
+    const u8 gMonIcon_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/icon_gba.png", ".4bpp.rlfast");
+#endif //P_GBA_STYLE_SPECIES_ICONS
+#if P_FOOTPRINTS
+    const u8 gMonFootprint_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/footprint.png", ".1bpp");
+#endif //P_FOOTPRINTS
+#if OW_POKEMON_OBJECT_EVENTS
+    const u32 gObjectEventPic_Treecko[] = INCGFX_COMP("graphics/pokemon/treecko/overworld.png", ".4bpp", "-mwidth 4 -mheight 4");
+#if OW_PKMN_OBJECTS_SHARE_PALETTES == FALSE
+    const u16 gOverworldPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/overworld_normal.pal", ".gbapal");
+    const u16 gShinyOverworldPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/overworld_shiny.pal", ".gbapal");
+#endif //OW_PKMN_OBJECTS_SHARE_PALETTES
+#endif //OW_POKEMON_OBJECT_EVENTS
+
+#if !P_GBA_STYLE_SPECIES_GFX
+    const u32 gMonFrontPic_Grovyle[] = INCGFX_U32("graphics/pokemon/grovyle/anim_front.png", ".4bpp.smol");
+    const u16 gMonPalette_Grovyle[] = INCGFX_U16("graphics/pokemon/grovyle/normal.pal", ".gbapal");
+    const u32 gMonBackPic_Grovyle[] = INCGFX_U32("graphics/pokemon/grovyle/back.png", ".4bpp.smol");
+    const u16 gMonShinyPalette_Grovyle[] = INCGFX_U16("graphics/pokemon/grovyle/shiny.pal", ".gbapal");
+#else
+    const u32 gMonFrontPic_Grovyle[] = INCGFX_U32("graphics/pokemon/grovyle/anim_front_gba.png", ".4bpp.smol");
+    const u16 gMonPalette_Grovyle[] = INCGFX_U16("graphics/pokemon/grovyle/normal_gba.pal", ".gbapal");
+    const u32 gMonBackPic_Grovyle[] = INCGFX_U32("graphics/pokemon/grovyle/back_gba.png", ".4bpp.smol");
+    const u16 gMonShinyPalette_Grovyle[] = INCGFX_U16("graphics/pokemon/grovyle/shiny_gba.pal", ".gbapal");
+#endif //P_GBA_STYLE_SPECIES_GFX
+#if !P_GBA_STYLE_SPECIES_ICONS
+    const u8 gMonIcon_Grovyle[] = INCGFX_U8("graphics/pokemon/grovyle/icon.png", ".4bpp.rlfast");
+#else
+    const u8 gMonIcon_Grovyle[] = INCG
+
+=== include/constants/pokemon.h constants ===
+    EGG_GROUP_NONE,
+    EGG_GROUP_MONSTER,
+    EGG_GROUP_WATER_1,
+    EGG_GROUP_BUG,
+    EGG_GROUP_FLYING,
+    EGG_GROUP_FIELD,
+    EGG_GROUP_FAIRY,
+    EGG_GROUP_GRASS,
+    EGG_GROUP_HUMAN_LIKE,
+    EGG_GROUP_WATER_3,
+    EGG_GROUP_MINERAL,
+    EGG_GROUP_AMORPHOUS,
+    EGG_GROUP_WATER_2,
+    EGG_GROUP_DITTO,
+    EGG_GROUP_DRAGON,
+    EGG_GROUP_NO_EGGS_DISCOVERED,
+#define MON_MALE       0x00
+#define MON_FEMALE     0xFE
+#define MON_GENDERLESS 0xFF
+    GROWTH_MEDIUM_FAST,
+    GROWTH_ERRATIC,
+    GROWTH_FLUCTUATING,
+    GROWTH_MEDIUM_SLOW,
+    GROWTH_FAST,
+    GROWTH_SLOW,
+    EVO_NONE,                   // Not an actual evolution, used to generate offspring that can't evolve into the specified species, like regional forms.
+    EVO_LEVEL,                  // Pokémon reaches the specified level
+    EVO_TRADE,                  // Pokémon is traded
+    EVO_ITEM,                   // specified item is used on Pokémon
+    EVO_SPLIT_FROM_EVO,         // A clone is generated and evolved when another evolution happens
+    EVO_SCRIPT_TRIGGER,         // Player interacts with an overworld trigger
+    EVO_LEVEL_BATTLE_ONLY,      // Pokémon reaches the specified level, in battle only
+    EVO_BATTLE_END,             // Battle ends, doesn't need to level up
+    EVO_SPIN                    // The player spins in the overworld
+    EVO_MODE_NORMAL,
+    EVO_MODE_TRADE,
+    EVO_MODE_ITEM_USE,
+    EVO_MODE_ITEM_CHECK,         // If an Everstone is being held, still want to show that the stone *could* be used on that Pokémon to evolve
+    EVO_MODE_BATTLE_SPECIAL,
+    EVO_MODE_OVERWORLD_SPECIAL,
+    EVO_MODE_SCRIPT_TRIGGER,
+    EVO_MODE_BATTLE_ONLY,        // This mode is only used in battles to support Tandemaus' unique requirement
+    EVO_MODE_OVERWORLD_SPIN_EVO_CHECK,
+    EVO_TRIGGER_TABLET_CURSE,
+    EVO_TRIGGER_DARK_SCROLL,
+    EVO_TRIGGER_WATER_SCROLL,
+    EVO_EVENT_IMPOSSIBLE,
+    EVO_EVENT_INTERRUPTED,
+    EVO_EVENT_SUCCESSFUL,
+
+=== include/constants/moves.h constants ===

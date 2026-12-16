@@ -1,0 +1,126 @@
+{
+  "id": "1797410572946979911-3e9a5b4a",
+  "title": "Create independent Redeye",
+  "time": "2026-12-16T08:42:52Z",
+  "status": "applied",
+  "studio_version": "0.9.1",
+  "contract_version": 2,
+  "files": [
+    {
+      "path": "graphics/pokemon/mazora_redeye/anim_front.png",
+      "before": null,
+      "after": "55ffc2a86adc474223df41de2e371ba556b00cd26b52829e1cb66cf4c9c6af96",
+      "bytes": 956
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/anim_front_gba.png",
+      "before": null,
+      "after": "55ffc2a86adc474223df41de2e371ba556b00cd26b52829e1cb66cf4c9c6af96",
+      "bytes": 956
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/back.png",
+      "before": null,
+      "after": "956fb38b36f589dee39a6ed782c7b7c5335704350a68b95630b63aa95de0d81f",
+      "bytes": 934
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/back_gba.png",
+      "before": null,
+      "after": "956fb38b36f589dee39a6ed782c7b7c5335704350a68b95630b63aa95de0d81f",
+      "bytes": 934
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/footprint.png",
+      "before": null,
+      "after": "513a87f959f481a4708bc8db855c3d2e6d87d3abf038144129a658f99de617f4",
+      "bytes": 112
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/icon.png",
+      "before": null,
+      "after": "052a5f3eae5dc865a4b76657d0a6874eeaf152876d2dfdbaa6ec3519978d2621",
+      "bytes": 224
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/icon_gba.png",
+      "before": null,
+      "after": "052a5f3eae5dc865a4b76657d0a6874eeaf152876d2dfdbaa6ec3519978d2621",
+      "bytes": 224
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/normal.pal",
+      "before": null,
+      "after": "8e615c221b2e29564dd8e8beb0f4681fc216b69c8dd8771565e8e40bdc1bf65f",
+      "bytes": 171
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/normal_gba.pal",
+      "before": null,
+      "after": "8e615c221b2e29564dd8e8beb0f4681fc216b69c8dd8771565e8e40bdc1bf65f",
+      "bytes": 171
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/shiny.pal",
+      "before": null,
+      "after": "8e615c221b2e29564dd8e8beb0f4681fc216b69c8dd8771565e8e40bdc1bf65f",
+      "bytes": 171
+    },
+    {
+      "path": "graphics/pokemon/mazora_redeye/shiny_gba.pal",
+      "before": null,
+      "after": "8e615c221b2e29564dd8e8beb0f4681fc216b69c8dd8771565e8e40bdc1bf65f",
+      "bytes": 171
+    },
+    {
+      "path": "include/constants/pokedex.h",
+      "before": "6655728b97ede6b0a40eac3b5d41a6cacf93db536dd51608bcc9c2fe5236affd",
+      "after": "5dab89b7dc92c68d207ecc82beef0d8cbf8c20042f0d2ed344dc1d444a7da800",
+      "bytes": 39594
+    },
+    {
+      "path": "include/constants/species.h",
+      "before": "cd07f8773c77b41b9821ac030cbc3e0ef82cc6f0740efc7608afbf5ffe78ceaf",
+      "after": "b564489c08ee680cdf6ff99a19569d280fbe98277b350d399cec69deec5ee754",
+      "bytes": 55284
+    },
+    {
+      "path": "src/data/graphics/pokemon.h",
+      "before": "899b18dfeb3d424b8f0670390d2fb9b9d127eb24dbf571d54d6ea6f4889be621",
+      "after": "0b20b6e45271d337e77c2ff6b99a24def960b32cae97c46bb03a3bf77967e452",
+      "bytes": 1982360
+    },
+    {
+      "path": "src/data/pokemon/pokedex_orders.h",
+      "before": "fb3863af5b2391287b5445f98a7cf777cee128c4a765fa0d38124c7a6b72805c",
+      "after": "3d7dc7855ca431286a491888e37fe4d20bdb9fa377743ce0e323c20b3780b7b7",
+      "bytes": 120325
+    },
+    {
+      "path": "src/data/pokemon/species_info/gen_3_families.h",
+      "before": "19e5913b8460a3da26efde50daaeae0c15ff97c4e77ab75f0c93b506786fd7d0",
+      "after": "d6fe8f6f511ee2102827b1be5ea4495016f7664b17fd01ad0d9a88f320a57bce",
+      "bytes": 507702
+    }
+  ],
+  "operations": [
+    "mechanics.species_create"
+  ],
+  "command_document": {
+    "format": "mazora-command",
+    "version": 1,
+    "title": "Create independent Redeye",
+    "operations": [
+      {
+        "op": "mechanics.species_create",
+        "payload": {
+          "name": "Redeye2",
+          "identifier": "REDEYE",
+          "confirm": true
+        }
+      }
+    ]
+  },
+  "attachment_hashes": {},
+  "advanced": false
+}

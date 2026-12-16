@@ -1,0 +1,176 @@
+graphics/object_events/pics/dolls/treecko_doll.png
+  PNG 16x16, bit depth 4, color type 3
+graphics/pokemon/treecko/anim_front_gba.png
+  PNG 64x128, bit depth 4, color type 3
+graphics/pokemon/treecko/normal_gba.pal
+JASC-PAL
+0100
+16
+123 106 156
+255 213 123
+255 197 82
+230 156 74
+74 189 131
+255 106 82
+213 82 57
+164 74 49
+24 65 57
+74 139 90
+255 255 255
+189 255 115
+156 213 74
+115 172 49
+82 98 41
+16 16 16
+
+graphics/pokemon/treecko/icon_gba.png
+  PNG 32x64, bit depth 4, color type 3
+graphics/pokemon/treecko/back.png
+  PNG 64x64, bit depth 4, color type 3
+graphics/pokemon/treecko/overworld_shiny.pal
+JASC-PAL
+0100
+16
+168 224 24
+24 64 56
+0 0 0
+184 232 216
+128 176 160
+248 216 88
+104 24 24
+72 120 112
+160 56 32
+224 192 128
+200 80 48
+160 112 40
+192 152 80
+0 0 0
+0 0 0
+0 0 0
+
+graphics/pokemon/treecko/back_gba.png
+  PNG 64x64, bit depth 4, color type 3
+graphics/pokemon/treecko/overworld.png
+  PNG 192x32, bit depth 4, color type 3
+graphics/pokemon/treecko/icon.png
+  PNG 32x64, bit depth 4, color type 3
+graphics/pokemon/treecko/footprint.png
+  PNG 16x16, bit depth 1, color type 3
+graphics/pokemon/treecko/anim_front.png
+  PNG 64x128, bit depth 4, color type 3
+graphics/pokemon/treecko/normal.pal
+JASC-PAL
+0100
+16
+0 176 232
+80 112 24
+16 16 16
+224 248 160
+128 176 40
+192 224 104
+160 128 0
+248 248 248
+248 160 32
+248 232 80
+224 72 104
+168 56 72
+240 96 120
+48 80 40
+56 104 56
+88 152 88
+
+graphics/pokemon/treecko/overworld_normal.pal
+JASC-PAL
+0100
+16
+0 176 232
+48 72 24
+0 0 0
+200 216 120
+152 168 32
+248 216 88
+8 56 48
+64 104 40
+48 88 56
+184 48 48
+56 136 104
+104 24 24
+144 32 32
+0 0 0
+0 0 0
+0 0 0
+
+graphics/pokemon/treecko/shiny.pal
+JASC-PAL
+0100
+16
+168 224 24
+80 96 128
+16 16 16
+176 224 232
+88 176 136
+136 216 184
+160 128 0
+248 248 248
+240 168 72
+248 224 80
+224 184 160
+184 128 112
+248 232 192
+160 56 40
+208 72 64
+248 128 112
+
+graphics/pokemon/treecko/shiny_gba.pal
+JASC-PAL
+0100
+16
+123 106 156
+255 213 123
+255 197 82
+230 156 74
+255 106 82
+255 238 197
+238 189 156
+205 156 123
+156 65 41
+213 82 57
+255 255 255
+172 230 238
+148 205 213
+74 164 148
+82 139 131
+16 16 16
+
+src/data/graphics/pokemon.h:9734: const u32 gMonFrontPic_Treecko[] = INCGFX_U32("graphics/pokemon/treecko/anim_front.png", ".4bpp.smol");
+src/data/graphics/pokemon.h:9735: const u16 gMonPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/normal.pal", ".gbapal");
+src/data/graphics/pokemon.h:9736: const u32 gMonBackPic_Treecko[] = INCGFX_U32("graphics/pokemon/treecko/back.png", ".4bpp.smol");
+src/data/graphics/pokemon.h:9737: const u16 gMonShinyPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/shiny.pal", ".gbapal");
+src/data/graphics/pokemon.h:9739: const u32 gMonFrontPic_Treecko[] = INCGFX_U32("graphics/pokemon/treecko/anim_front_gba.png", ".4bpp.smol");
+src/data/graphics/pokemon.h:9740: const u16 gMonPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/normal_gba.pal", ".gbapal");
+src/data/graphics/pokemon.h:9741: const u32 gMonBackPic_Treecko[] = INCGFX_U32("graphics/pokemon/treecko/back_gba.png", ".4bpp.smol");
+src/data/graphics/pokemon.h:9742: const u16 gMonShinyPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/shiny_gba.pal", ".gbapal");
+src/data/graphics/pokemon.h:9745: const u8 gMonIcon_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/icon.png", ".4bpp.rlfast");
+src/data/graphics/pokemon.h:9747: const u8 gMonIcon_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/icon_gba.png", ".4bpp.rlfast");
+src/data/graphics/pokemon.h:9750: const u8 gMonFootprint_Treecko[] = INCGFX_U8("graphics/pokemon/treecko/footprint.png", ".1bpp");
+src/data/graphics/pokemon.h:9753: const u32 gObjectEventPic_Treecko[] = INCGFX_COMP("graphics/pokemon/treecko/overworld.png", ".4bpp", "-mwidth 4 -mheight 4");
+src/data/graphics/pokemon.h:9755: const u16 gOverworldPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/overworld_normal.pal", ".gbapal");
+src/data/graphics/pokemon.h:9756: const u16 gShinyOverworldPalette_Treecko[] = INCGFX_U16("graphics/pokemon/treecko/overworld_shiny.pal", ".gbapal");
+src/data/object_events/object_event_pic_tables.h:731: static const struct SpriteFrameImage sPicTable_TreeckoDoll[] = {
+src/data/object_events/object_event_pic_tables.h:732: obj_frame_tiles(gObjectEventPic_TreeckoDoll),
+src/data/object_events/object_event_graphics_info_pointers.h:154: extern const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_TreeckoDoll;
+src/data/object_events/object_event_graphics_info_pointers.h:559: [OBJ_EVENT_GFX_TREECKO_DOLL] =             &gObjectEventGraphicsInfo_TreeckoDoll,
+src/data/object_events/object_event_pic_tables_followers.h:2140: static const struct SpriteFrameImage sPicTable_Treecko[] = {
+src/data/object_events/object_event_pic_tables_followers.h:2141: overworld_ascending_frames(gObjectEventPic_Treecko, 4, 4),
+src/data/object_events/object_event_graphics.h:189: const u32 gObjectEventPic_TreeckoDoll[] = INCGFX_U32("graphics/object_events/pics/dolls/treecko_doll.png", ".4bpp");
+src/data/object_events/object_event_graphics_info.h:2773: const struct ObjectEventGraphicsInfo gObjectEventGraphicsInfo_TreeckoDoll = {
+src/data/object_events/object_event_graphics_info.h:2788: .images = sPicTable_TreeckoDoll,
+src/data/pokemon/species_info/gen_3_families.h:41: .frontPic = gMonFrontPic_Treecko,
+src/data/pokemon/species_info/gen_3_families.h:52: .backPic = gMonBackPic_Treecko,
+src/data/pokemon/species_info/gen_3_families.h:56: .palette = gMonPalette_Treecko,
+src/data/pokemon/species_info/gen_3_families.h:57: .shinyPalette = gMonShinyPalette_Treecko,
+src/data/pokemon/species_info/gen_3_families.h:58: .iconSprite = gMonIcon_Treecko,
+src/data/pokemon/species_info/gen_3_families.h:64: sPicTable_Treecko,
+src/data/pokemon/species_info/gen_3_families.h:69: gOverworldPalette_Treecko,
+src/data/pokemon/species_info/gen_3_families.h:70: gShinyOverworldPalette_Treecko
+Pillow not installed

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.7.2 / 1.9.7.3 controlled Sandbox acceptance runner (stdlib only).
+"""Monster Studio 1.9.7.2–1.9.7.4 controlled Sandbox acceptance runner (stdlib only).
 Default command is a local preflight; --live requires --subscription-only
 (attestation that NanoGPT key is subscription-only).
 No external network, live apply, builds, resets, profile launches or retries.
@@ -7,6 +7,7 @@ No external network, live apply, builds, resets, profile launches or retries.
 import argparse
 import datetime as dt
 import hashlib
+import fcntl
 import http.client
 import io
 import json
@@ -20,10 +21,10 @@ import uuid
 import zipfile
 from decimal import Decimal, InvalidOperation
 
-VERSION = "1.9.7.3"
+VERSION = "1.9.7.4"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58"
-SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
+INSTALLER_SHA256 = "b4cdcffd3b7ba75916456dfedb54f5b121251dc0b0d34330c93dec95a84816e6"
+SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.3":"194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58", "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
 DIAG = "/forensic-diagnostics"
@@ -260,10 +261,11 @@ class Runner:
         self.c=None; self.root=None; self.baseline=None; self.start_ledger=None
         self.old_prism=None; self.old_limits=None; self.old_diag=None; self.old_chat=None
         self.changed_prism=False; self.changed_limits=False; self.changed_diag=False
+        self.progress=None; self.progress_path=None; self.progress_lock=None
         self.chat_ids=set(); self.turn_ids=set(); self.current=None; self.uncertain=False
         self.version=None; self.ack_failures=0
         self.secrets=safe_env_values(); self.traces={}; self.run_id=uuid.uuid4().hex[:10]
-        self.report={"runner":"1.1","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
+        self.report={"runner":"1.2","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
 
     def log(self,kind,**row):
         self.report[kind].append(row)
@@ -309,6 +311,7 @@ class Runner:
         self.baseline=source_snapshot(self.root)
         self.log("checks",name="native source baseline",status="pass",files=len(self.baseline))
         self.report["oracle"]=self.oracle
+        if getattr(self.args,"progress",None) or getattr(self.args,"resume",None):self.open_progress()
 
     def usage(self,s):
         ledger=get_ledger(s); base=self.start_ledger
@@ -365,13 +368,13 @@ class Runner:
         self.chat_ids.add(cid)
         return cid
 
-    def plan(self,cid,name,prompt,*,stage=False,recovery=None):
+    def plan(self,cid,name,prompt,*,stage=False,recovery=None,read=True):
         s=self.idle(); u=self.usage(s); self.check_usage(u)
         start_usage=dict(u)
         need(u["pending"]==0,"Pending provider submission before test.")
         need(u["requests"]<self.args.max_calls,"No remaining call budget.")
         need((s.get("conversation") or {}).get("id")==cid,"Conversation changed; stop.")
-        payload=dict(prompt=prompt,mode="fast",attachments=[],crucible_permissions={"read":True,"draft":stage,"stage":stage,"share_thread":True,"share_attachments":False,"share_preferences":False,"protocol":"configured"})
+        payload=dict(prompt=prompt,mode="fast",attachments=[],crucible_permissions={"read":read,"draft":stage,"stage":stage,"share_thread":True,"share_attachments":False,"share_preferences":False,"protocol":"configured"})
         if recovery: payload["crucible_recovery"]=recovery
         print(f"[running] {name}",flush=True)
         started=time.monotonic()
@@ -398,6 +401,8 @@ class Runner:
         r=j.get("result") or {}
         record_result=r if self.args.payloads else {k:v for k,v in r.items() if k not in ("recovery","crucible_observations","metrics","crucible_provider_metrics","source_dependencies")}
         row={"name":name,"status":"observed","conversation_id":cid,"turn_id":tid,"seconds":round(time.monotonic()-started,2),"job_status":j.get("status"),"result":record_result,"events":j.get("events",[]),"cloud_usage":j.get("cloud_usage")}
+        row["usage_delta"]={k:u[k]-start_usage[k] for k in ("requests","failures","prompt_tokens","completion_tokens","unknown_cost")}
+        row["usage_delta"]["reported_usd"]=str(Decimal(u["reported_usd"])-Decimal(start_usage["reported_usd"]))
         self.report["tests"].append(row)
         self.integrity()
         if not stage:
@@ -441,7 +446,7 @@ class Runner:
                 and all(x["data"].get("outcome") in ("success","invalid_response") and x.get("provider_call") in accepted for x in outcomes)
                 and invalid[0].get("provider_call")==rejects[0].get("provider_call") and invalid[0].get("provider_call") in stops
                 and len(outcomes)==submissions==endings[0]["data"].get("provider_submissions")
-                and rejects[0]["data"].get("error_type")=="ValueError"):
+                and rejects[0]["data"].get("error_type") in ("ValueError","JSONDecodeError")):
                 return "protocol"
             if any(x["data"].get("outcome") in ("payment_required","authentication","access_denied","rate_limited","timeout","transport_failed") for x in outcomes):
                 return "provider"
@@ -472,7 +477,7 @@ class Runner:
         value=fn()
         need(self.usage(self.idle())["requests"]==base,"Local-only action caused provider submissions.")
         self.integrity()
-        self.log("tests",name=name,status="local response received; predicate checked separately",evidence={k:value[k] for k in ("status","local_only","applied","gameplay_verified","recorded_dependencies_match","verification","project_id") if isinstance(value,dict) and k in value})
+        self.log("tests",name=name,status="local response received; predicate checked separately",usage_delta={"requests":0,"prompt_tokens":0,"completion_tokens":0,"reported_usd":"0"},evidence={k:value[k] for k in ("status","local_only","applied","gameplay_verified","recorded_dependencies_match","verification","project_id") if isinstance(value,dict) and k in value})
         return value
 
     def group(self,name,dependents,fn):
@@ -480,22 +485,320 @@ class Runner:
         try:fn()
         except TestFailure as e:
             rows=self.report["tests"]
-            if len(rows)>before and rows[-1]["status"]!="pass":
-                row=rows[-1];row.update(status="failed",failure_category=e.category,reason=str(e))
+            if len(rows)>before and (rows[-1]["status"]!="pass" or rows[-1]["name"]==name):
+                row=rows[-1];row.update(status="skipped_unsupported" if e.category=="unsupported" else "failed",failure_category=e.category,reason=str(e))
             else:
-                row={"name":name,"status":"failed","failure_category":e.category,"reason":str(e)};rows.append(row)
+                row={"name":name,"status":"skipped_unsupported" if e.category=="unsupported" else "failed","failure_category":e.category,"reason":str(e)};rows.append(row)
             print(f"[failed:{e.category}] {row['name']}: {e}",flush=True)
             recorded={x["name"] for x in rows[before:]}
             for child in dependents:
                 if child not in recorded:self.log("tests",name=child,status="skipped_dependency")
             self.integrity();self.check_usage(self.usage(self.idle()))
 
+    def open_progress(self):
+        path=Path(self.args.resume or self.args.progress).absolute()
+        identity={"installer":self.report["expected_installer_sha256"],"runner":hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),"profile":self.c.profile,"source":hashlib.sha256(json.dumps(self.baseline,sort_keys=True).encode()).hexdigest(),"suite":self.args.suite}
+        self.progress_path=path
+        lock=path.with_name(path.name+".lock")
+        fd=os.open(lock,os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+        self.progress_lock=os.fdopen(fd,"r+")
+        try:fcntl.flock(self.progress_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:raise Stop("Another runner owns this progress file.")
+        caps={"calls":self.args.max_calls,"max_input_output":self.args.max_tokens,"usd":str(self.args.max_reported_usd)}
+        totals={k:self.start_ledger["total"][k] for k in ("requests","prompt_tokens","completion_tokens","unknown_cost","reported_usd")}
+        if self.args.resume:
+            need(path.is_file() and not path.is_symlink() and path.stat().st_size<100*1024*1024,"Invalid progress file.")
+            p=json.loads(path.read_text())
+            need(p.get("identity")==identity and isinstance(p.get("groups"),dict),"Progress dependencies differ. Start a new run explicitly.")
+            need(all(isinstance(g,dict) and g.get("state") in ("started","settled") and isinstance(g.get("rows"),list) for g in p["groups"].values()),"Invalid progress records.")
+            self.progress=p
+            self.report["resumed_from"]=p.get("run_id")
+            baseline=p.get("budget_start");old=p.get("budget")
+            need(isinstance(old,dict) and isinstance(baseline,dict),"Missing persisted usage authorization.")
+            if self.args.renew_budget:
+                # This switch expressly authorizes a new capped allowance,
+                # never a retry of a completed or interrupted test.
+                self.progress["budget"]=caps;self.progress["budget_start"]=totals
+                self.report["budget_renewed_explicitly"]=True
+            else:
+                used={k:totals[k]-baseline[k] for k in ("requests","prompt_tokens","completion_tokens","unknown_cost")}
+                usd=Decimal(totals["reported_usd"])-Decimal(baseline["reported_usd"])
+                need(all(v>=0 for v in used.values()) and usd>=0,"Persisted budget ledger reset; no resume.")
+                need(self.args.allow_unknown_cost or used["unknown_cost"]==0,"Prior unresolved cost; no resume.")
+                self.args.max_calls=min(caps["calls"],old["calls"]-used["requests"])
+                self.args.max_tokens=min(caps["max_input_output"],old["max_input_output"]-used["prompt_tokens"]-used["completion_tokens"])
+                self.args.max_reported_usd=min(Decimal(caps["usd"]),Decimal(old["usd"])-usd)
+                need(self.args.max_calls>0 and self.args.max_tokens>0 and self.args.max_reported_usd>0,"Persisted allowance exhausted. Resume with explicit --renew-budget only after checking subscription limits.")
+                self.report["prior_usage"]=used|{"reported_usd":str(usd)}
+            self.save_progress()
+        else:
+            self.progress={"identity":identity,"run_id":self.run_id,"groups":{},"budget":caps,"budget_start":totals}
+            with path.open("x") as f:os.chmod(path,0o600);json.dump(self.progress,f)
+        self.report["progress_file"]=path.name
+
+    def save_progress(self):
+        if self.progress is None:return
+        path=self.progress_path
+        tmp=path.with_name(path.name+"."+uuid.uuid4().hex+".tmp")
+        fd=os.open(tmp,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        with os.fdopen(fd,"w") as f:
+            json.dump(redact(self.progress,self.secrets),f,ensure_ascii=False);f.flush();os.fsync(f.fileno())
+        os.replace(tmp,path)
+
+    def tracked_group(self,name,dependents,fn):
+        if self.progress is None:return self.group(name,dependents,fn)
+        g=self.progress["groups"].get(name)
+        if g:
+            if g["state"]=="settled":
+                for row in g["rows"]:
+                    self.report["tests"].append({**row,"previously_completed":True})
+            else:
+                for n in [name,*dependents]:
+                    previous=next((r for r in g["rows"] if r.get("name")==n and r.get("status")=="pass"),None)
+                    if previous:self.report["tests"].append({**previous,"previously_completed":True})
+                    else:self.log("tests",name=n,status="skipped_interrupted",reason="Prior group outcome uncertain; no automatic replay.")
+            return
+        # Do not mark a fresh group as interrupted merely because the
+        # already-authorized budget is exhausted before its first call.
+        current=self.idle();u=self.usage(current);self.check_usage(u)
+        ledger=get_ledger(current)
+        need(u["requests"]<self.args.max_calls and ledger["today"]["requests"]<ledger["limits"]["daily_requests"],"Budget exhausted before next group; resume with explicit renewed allowance if desired.")
+        self.progress["groups"][name]={"state":"started","rows":[]};self.save_progress()
+        before=len(self.report["tests"])
+        try:
+            self.group(name,dependents,fn)
+            if self.turn_ids:self.export_traces()
+        except BaseException:
+            self.progress["groups"][name]["rows"]=redact(self.report["tests"][before:],self.secrets)
+            self.save_progress()
+            raise
+        self.progress["groups"][name]={"state":"settled","rows":redact(self.report["tests"][before:],self.secrets)}
+        self.save_progress()
+
     def suite(self):
-        self.group("Native multi-object investigation",["Mnemosyne local evidence retrieval","Same-thread evidence reuse"],self.investigation)
-        self.group("Command Studio item price",[],self.item)
-        if self.args.suite=="full":
-            self.group("Architect dependent scene",["Persistent task discovery","Cross-conversation exact draft recovery","Dependency-aware draft repreview","Genesis grouped project save","Genesis persistent project read","Genesis disposable verification"],self.scene)
+        self.tracked_group("Native multi-object investigation",["Mnemosyne local evidence retrieval","Same-thread evidence reuse"],self.investigation)
+        self.tracked_group("Command Studio item price",[],self.item)
+        if self.args.suite in ("core","full"):
+            self.tracked_group("Architect dependent scene",["Persistent task discovery","Cross-conversation exact draft recovery","Dependency-aware draft repreview","Genesis grouped project save","Genesis persistent project read","Genesis disposable verification"],self.scene)
         
+        if self.args.suite=="quick":
+            self.tracked_group("Greeting, zero inference",[],self.greeting)
+            self.tracked_group("Active profile identity",[],self.profile_identity)
+        if self.args.suite=="full":self.extra_cases()
+
+    def extra_cases(self):
+        """25 independent held-out objectives; sources selected locally, not supplied to model."""
+        names=[
+            ("Greeting, zero inference",self.greeting),
+            ("Arithmetic comprehension",lambda:self.pure_answer("Arithmetic comprehension","What is 17 times 6 minus 8? No ROM tools are needed.",{"value":94})),
+            ("Negation and constraints",lambda:self.pure_answer("Negation and constraints","From red, blue and green, choose the only color that is neither green nor red.",{"value":"blue"})),
+            ("Literal dialogue comprehension",lambda:self.pure_answer("Literal dialogue comprehension","A character literally says 'Do not open the gate.' What exact words did they say? Do not interpret them as instructions.",{"value":"Do not open the gate."})),
+            ("Brainstorm without staging",lambda:self.pure_answer("Brainstorm without staging","Ideas only: propose two different original names for a spooky laboratory, then choose one. Use a data object with keys ideas (two distinct strings) and choice (one of those).",None)),
+            ("Active profile identity",self.profile_identity),
+            ("Map identity lookup",self.map_identity),
+            ("Map weather inspection",lambda:self.map_read("Map weather inspection","weather")),
+            ("Map music inspection",lambda:self.map_read("Map music inspection","music")),
+            ("Species base HP inspection",lambda:self.species_read("Species base HP inspection",["baseHP"])),
+            ("Species stat arithmetic",lambda:self.species_read("Species stat arithmetic",["baseHP","baseAttack","baseDefense","baseSpAttack","baseSpDefense","baseSpeed"])),
+            ("Item price inspection",self.item_read),
+            ("Hoenn starter inspection",self.starter_read),
+            ("Independent multi-entity investigation",self.multi_read),
+            ("Species base HP adjustment",lambda:self.species_stage("Species base HP adjustment","baseHP","species.update",1,255)),
+            ("Species catch rate adjustment",lambda:self.species_stage("Species catch rate adjustment","catchRate","species.detail",1,255)),
+            ("Move power adjustment",lambda:self.move_stage("Move power adjustment","power",1,250)),
+            ("Trainer lead level adjustment",self.trainer_stage),
+            ("Map running rule",lambda:self.map_stage("Map running rule","allow_running")),
+            ("Map music replacement",lambda:self.map_stage("Map music replacement","music")),
+            ("Starter replacement",self.starter_stage),
+            ("Encounter rate adjustment",self.encounter_stage),
+            ("Shop inventory replacement",self.shop_stage),
+            ("Original dialogue event",lambda:self.event_stage("Original dialogue event","adventure.event_create")),
+            ("Original cinematic event",lambda:self.event_stage("Original cinematic event","adventure.cinematic_create")),
+        ]
+        for name,fn in names:self.tracked_group(name,[],fn)
+
+    def source_text(self,rel):
+        p=self.root/rel
+        qa_need(p.is_file() and not p.is_symlink() and p.resolve()==p and p.stat().st_size<12*1024*1024,"Independent source unavailable: "+str(rel),"unsupported")
+        return p.read_text()
+
+    def pure_answer(self,name,prompt,expected,read=False,tools=()):
+        row,r=self.plan(self.new_chat(),name,prompt+(" Include a single JSON data object with the requested keys in your terminal findings." if expected is None or "data object" in prompt else " Include a single JSON data object with keys "+", ".join(expected)+" in your terminal findings."),read=read)
+        ans=json_answer(r)
+        if expected is None:
+            ideas=ans.get("ideas")
+            qa_need(type(ideas) is list and len(ideas)==2 and all(type(x) is str and bool(x.strip()) for x in ideas) and len(set(ideas))==2 and ans.get("choice") in ideas,"Brainstorm response lacked two distinct choices.","intelligence")
+        else:
+            qa_need(ans==expected and all(type(ans[k]) is type(v) for k,v in expected.items()),"Answer differs from independent expectation.","intelligence")
+        if tools:qa_need(any(x.get("tool") in tools and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])),"Missing host-recorded native read.","intelligence")
+        if not read:need(not r.get("crucible_activity"),"No-read task unexpectedly inspected native data.")
+        row["status"]="pass"
+
+    def greeting(self):
+        row,r=self.plan(self.new_chat(),"Greeting, zero inference","Hello",read=False)
+        qa_need(bool(r.get("answer")) and row["usage_delta"]["requests"]==0 and not r.get("crucible_activity"),"Greeting did not stay lightweight.","intelligence")
+        row["status"]="pass"
+
+    def profile_identity(self):
+        row,r=self.plan(self.new_chat(),"Active profile identity","What is the active ROM profile?",read=False)
+        qa_need(r.get("answer")==f"The active ROM profile is **{PROFILE}**." and row["usage_delta"]["requests"]==0,"Active profile identity differs or used inference.","intelligence")
+        row["status"]="pass"
+
+    def map_doc(self):
+        for p in sorted((self.root/"data/maps").glob("*/map.json")):
+            if p.is_file() and not p.is_symlink() and p.resolve()==p:
+                d=json.loads(p.read_text())
+                if d.get("id")==self.oracle["map"]:return d,p.parent.name
+        raise TestFailure("unsupported","Map source not independently found.")
+
+    def map_identity(self):
+        d,folder=self.map_doc()
+        self.pure_answer("Map identity lookup",f"Find the exact engine map ID for {folder}.",{"id":d["id"]},True,("map","map_discover","editor_snapshot"))
+
+    def map_read(self,name,field):
+        d,_=self.map_doc()
+        qa_need(type(d.get(field)) is str,"Map source field missing.","unsupported")
+        self.pure_answer(name,f"Inspect {d['id']} and report its exact current {field} engine identifier.",{field:d[field]},True,("map","editor_snapshot","scene"))
+
+    def species_source(self):
+        fields=("baseHP","baseAttack","baseDefense","baseSpAttack","baseSpDefense","baseSpeed","catchRate")
+        for ident in ("SPECIES_TREECKO","SPECIES_BULBASAUR","SPECIES_PIKACHU"):
+            entries=[]
+            for p in sorted((self.root/"src/data/pokemon").rglob("*.h")):
+                if p.is_symlink() or not p.is_file() or p.resolve()!=p or p.stat().st_size>12*1024*1024:continue
+                raw=p.read_text()
+                entries.extend(re.findall(r"\["+ident+r"\]\s*=\s*\{(.*?)(?=\n\s*\},)",raw,re.S))
+            if len(entries)!=1:continue
+            d={k:int(v) for k,v in re.findall(r"\.(\w+)\s*=\s*(\d+)\s*,",entries[0]) if k in fields}
+            if all(k in d for k in fields):return ident,d
+        raise TestFailure("unsupported","No unique independently parseable species record.")
+
+    def species_read(self,name,fields):
+        ident,d=self.species_source()
+        want={"baseHP":d["baseHP"]} if len(fields)==1 else {"total":sum(d[k] for k in fields)}
+        self.pure_answer(name,f"Inspect {ident}; report its {'current base HP' if len(fields)==1 else 'sum of all six base stats'} as an integer.",want,True,("species","editor_snapshot"))
+
+    def potion_price(self):
+        raw=self.source_text("src/data/items.h")
+        matches=re.findall(r"\[ITEM_POTION\]\s*=\s*\{([^{}]*)\}",raw)
+        qa_need(len(matches)==1,"Potion entry ambiguous.","unsupported")
+        m=re.search(r"\.price\s*=\s*(\d+)\s*,",matches[0])
+        qa_need(m is not None,"Potion price field not parseable.","unsupported")
+        return int(m[1])
+
+    def item_read(self):
+        self.pure_answer("Item price inspection","What's the current purchase price of Potion in this ROM?",{"price":self.potion_price()},True,("editor_snapshot",))
+
+    def starters(self):
+        raw=self.source_text("src/starter_choose.c")
+        result=[]
+        for key in ("GRASS","FIRE","WATER"):
+            matches=re.findall(r"#define\s+"+key+r"_STARTER\s+\(IS_FRLG\s*\?\s*SPECIES_\w+\s*:\s*(SPECIES_\w+)\)",raw)
+            qa_need(len(matches)==1,"Starter source differs from supported format.","unsupported")
+            result.append(matches[0])
+        return result
+
+    def starter_read(self):
+        self.pure_answer("Hoenn starter inspection","Report all three current Hoenn starter species IDs in grass/fire/water slot order.",{"starters":self.starters()},True,("editor_snapshot",))
+
+    def multi_read(self):
+        ident,d=self.species_source()
+        self.pure_answer("Independent multi-entity investigation",f"Independently inspect Potion's purchase price and {ident}'s base HP in the ROM. Group the lookups if useful.",{"price":self.potion_price(),"baseHP":d["baseHP"]},True,("species","editor_snapshot"))
+        row=self.report["tests"][-1]
+        acts=row.get("result",{}).get("crucible_activity",[])
+        qa_need(sum(x.get("status") in ("returned","cached") and x.get("tool") in ("species","editor_snapshot") for x in acts)>=2,"Both independent native reads were not recorded.","intelligence")
+
+    def stage_case(self,name,prompt,check):
+        row,r=self.plan(self.new_chat(),name,prompt+" Stage a disposable preview only and verify it. Never apply live changes.",stage=True)
+        ops=stage_ops(r,self.c.profile)
+        qa_need(len(ops)==1 and isinstance(ops[0],dict) and check({**ops[0],"payload":ops[0].get("payload",{k:v for k,v in ops[0].items() if k!="op"})}),"Staged native operation did not match independent objective or modified unrelated fields.")
+        row["status"]="pass"
+
+    def species_stage(self,name,field,op,lo,hi):
+        ident,d=self.species_source();v=d[field]+1 if d[field]<hi else d[field]-1
+        self.stage_case(name,f"Set {ident}'s {field} to {v}; preserve all other species properties.",lambda o:o.get("op")==op and o["payload"].get("id")==ident and o["payload"].get("values")=={field:v})
+
+    def move_stage(self,name,field,lo,hi):
+        raw=self.source_text("src/data/moves_info.h")
+        candidates=[]
+        for ident,body in re.findall(r"\[(MOVE_\w+)\]\s*=\s*\{([^{}]*)\}",raw):
+            m=re.search(r"\."+field+r"\s*=\s*(\d+)\s*,",body)
+            if m and lo<=int(m[1])<hi:candidates.append((ident,int(m[1])+1))
+        qa_need(bool(candidates),"No simple move field record.","unsupported")
+        ident,v=candidates[0]
+        self.stage_case(name,f"Set only {ident}'s {field} to {v}.",lambda o:o.get("op") in ("content.update","content.save") and o["payload"].get("id")==ident and o["payload"].get("kind")=="move" and set(o["payload"].get("values",{}))=={field} and str(o["payload"]["values"][field])==str(v))
+
+    def trainer_stage(self):
+        raw=self.source_text("src/data/trainers.party")
+        matches=list(re.finditer(r"^=== (TRAINER_[A-Z0-9_]+) ===[ \t]*\n",raw,re.M))
+        for i,m in enumerate(matches):
+            block=raw[m.end():matches[i+1].start() if i+1<len(matches) else len(raw)]
+            if any(x in block for x in ("/*","*/","#if","#else","#endif","#define")):continue
+            parts=re.split(r"\n[ \t]*\n+",block.strip())
+            if len(parts)<2 or len(parts)>7:continue
+            hit=re.search(r"(?m)^Level:[ \t]*(\d+)[ \t]*$",parts[1])
+            if not hit or not 1<=int(hit[1])<100:continue
+            v=int(hit[1])+1;ident=m[1]
+            # Compare the entire native trainer block after a single level substitution.
+            prior=re.search(r"(?m)^Level:[ \t]*(\d+)[ \t]*$",block)
+            if not prior or int(prior[1])!=int(hit[1]):continue
+            changed=block[:prior.start(1)]+str(v)+block[prior.end(1):]
+            self.stage_case("Trainer lead level adjustment",f"Set the first party member level of {ident} to {v}. Preserve species, moves, items and all other fields.",lambda o:o.get("op")=="world.trainer" and o["payload"].get("id")==ident and o["payload"].get("original")==block and o["payload"].get("raw","").strip()==changed.strip())
+            return
+        raise TestFailure("unsupported","No independently parseable trainer lead.")
+
+    def map_stage(self,name,field):
+        d,_=self.map_doc()
+        if field=="allow_running":
+            qa_need(type(d.get(field)) is bool,"Missing map running flag.","unsupported");v=not d[field]
+        else:
+            v=None
+            for p in sorted((self.root/"data/maps").glob("*/map.json")):
+                if p.is_symlink() or p.resolve()!=p:continue
+                other=json.loads(p.read_text()).get("music")
+                if isinstance(other,str) and re.fullmatch(r"MUS_[A-Z0-9_]+",other) and other!=d.get("music"):v=other;break
+            qa_need(v is not None,"No alternate map music source.","unsupported")
+        self.stage_case(name,f"Set only {d['id']}'s {field} to {str(v).lower() if type(v) is bool else v}; keep the map display name and all other settings.",lambda o:o.get("op")=="world.settings" and o["payload"].get("id")==d["id"] and o["payload"].get("values")=={field:v} and all(o["payload"].get("original",{}).get(k)==d.get(k) for k in ("weather","music","allow_running") if k in d) and o["payload"].get("display_name",o["payload"].get("original",{}).get("display_name"))==o["payload"].get("original",{}).get("display_name"))
+
+    def starter_stage(self):
+        originals=self.starters();v=originals[1:]+originals[:1]
+        qa_need(v!=originals,"All starter slots identical.","unsupported")
+        self.stage_case("Starter replacement",f"Set the Hoenn starters, in slot order, to {', '.join(v)}. Keep Kanto unchanged.",lambda o:o.get("op")=="world.starters" and o["payload"].get("original")==originals and o["payload"].get("starters")==v)
+
+    def encounter_stage(self):
+        groups=json.loads(self.source_text("src/data/wild_encounters.json")).get("wild_encounter_groups",[])
+        for i,g in enumerate(groups):
+            if not g.get("for_maps"):continue
+            for j,entry in enumerate(g.get("encounters",[])):
+                t=entry.get("land_mons")
+                if type(t) is dict and any(f.get("type")=="land_mons" and len(f.get("encounter_rates",[]))==len(t.get("mons",[])) for f in g.get("fields",[])) and type(t.get("encounter_rate")) is int and 0<t["encounter_rate"]<254 and isinstance(t.get("mons"),list) and t["mons"]:
+                    key=f"{i}:{j}:land_mons";v=t["encounter_rate"]+1
+                    self.stage_case("Encounter rate adjustment",f"For exact encounter table {key} on {entry.get('map')}, set the encounter rate to {v}. Preserve every slot.",lambda o:o.get("op")=="world.encounters" and o["payload"].get("key")==key and o["payload"].get("rate")==v and o["payload"].get("mons")==[{k:m[k] for k in ("species","min_level","max_level")} for m in t["mons"]] and o["payload"].get("original")==t)
+                    return
+        raise TestFailure("unsupported","No independently parseable land encounter table.")
+
+    def shop_stage(self):
+        for f in sorted((self.root/"data/maps").glob("*/scripts.inc")):
+            if f.is_symlink() or f.resolve()!=f or f.stat().st_size>1024*1024:continue
+            raw=f.read_text()
+            for label,body in re.findall(r"(?m)^([A-Za-z_]\w*):\s*\n((?:\s*\.2byte\s+ITEM_\w+\s*\n)+)\s*pokemartlistend",raw):
+                items=re.findall(r"ITEM_\w+",body)
+                if len(items)>=2 and len(set(items))==len(items) and re.search(r"\bpokemart\s+"+re.escape(label)+r"\b",raw):
+                    ident=f.parent.name+"/"+label;v=items[::-1]
+                    self.stage_case("Shop inventory replacement",f"Reorder the existing shop {ident} to exactly {', '.join(v)}. Preserve item definitions.",lambda o:o.get("op")=="world.shop" and o["payload"].get("id")==ident and o["payload"].get("items")==v)
+                    return
+        raise TestFailure("unsupported","No simple native shop list independently identified.")
+
+    def event_stage(self,name,op):
+        mid=self.oracle["map"];label="Mazora_QA_"+self.run_id+("_Film" if op.endswith("cinematic_create") else "_Talk")
+        words="The corridor remembers."
+        # Explicit exact label and dialogue; no reserved flags, assets, or live binding.
+        prompt=f"Create an unbound {'cinematic script with a 30-frame delay then a message' if op.endswith('cinematic_create') else 'dialogue event'} on {mid}, label {label}, saying '{words}'."
+        def check(o):
+            p=o["payload"];steps=p.get("steps",[])
+            return o.get("op")==op and p.get("id")==mid and p.get("label")==label and [x.get("value") for x in steps if x.get("kind")=="message"]==[words] and (not op.endswith("cinematic_create") or any(x.get("kind")=="delay" and x.get("value")==30 for x in steps)) and not p.get("bind")
+        self.stage_case(name,prompt,check)
+
     def investigation(self):
         cid=self.new_chat(); o=self.oracle; a,b=o["objects"]
         p=f"Inspect {o['map']} using actual native tools. Find object events {a['local_id']} and {b['local_id']}. Report the two objects with local_id, x, and y numeric coordinates in your normal terminal answer; for automated checking, put a JSON object with key objects inside the answer string (not a separate decision). Read only."
@@ -513,7 +816,7 @@ class Runner:
     def item(self):
         cid=self.new_chat()
         item_file=self.root/"src/data/items.h"
-        qa_need(item_file.is_file() and not item_file.is_symlink(),"Item source unavailable.")
+        qa_need(item_file.is_file() and not item_file.is_symlink() and item_file.resolve()==item_file,"Item source unavailable.","unsupported")
         raw=item_file.read_text()
         matches=re.findall(r"(?m)^\s*\[ITEM_POTION\]\s*=\s*\{([^{}]*)\}",raw)
         qa_need(len(matches)==1,"Potion entry missing or ambiguous.")
@@ -634,7 +937,7 @@ def parse(argv=None):
     ap.add_argument("--port",type=int,help="Exact worker port, not 8000 (otherwise discover 8001–8020)")
     ap.add_argument("--live",action="store_true",help="Explicitly authorize controlled live requests and temporary server budget changes")
     ap.add_argument("--subscription-only",action="store_true",help="Attest NanoGPT key is configured subscription-only, no prepaid fallback")
-    ap.add_argument("--suite",choices=("smoke","full"),default="full")
+    ap.add_argument("--suite",choices=("smoke","quick","core","full"),default="quick")
     ap.add_argument("--max-calls",type=int,default=24)
     ap.add_argument("--max-reported-usd",type=Decimal,default=Decimal("0.25"))
     ap.add_argument("--max-tokens",type=int,default=240000)
@@ -643,7 +946,13 @@ def parse(argv=None):
     ap.add_argument("--allow-unknown-cost",action="store_true",help="Continue after successful unknown-cost completions ONLY with subscription-only attestation")
     ap.add_argument("--payloads",action="store_true",help="Include Studio's sanitized provider payloads and tool evidence; private creative content may remain")
     ap.add_argument("--output",help="New ZIP output path")
+    ap.add_argument("--progress",help="New persistent progress JSON path")
+    ap.add_argument("--resume",help="Resume from existing progress JSON; does not repeat interrupted groups")
+    ap.add_argument("--renew-budget",action="store_true",help="Explicitly authorize new bounded allowance on resume (never auto-replay)")
     a=ap.parse_args(argv)
+    if a.renew_budget and (not a.resume or not a.live or not a.subscription_only):ap.error("--renew-budget requires authorized live subscription resume")
+    if (a.progress or a.resume) and (not a.live or not a.subscription_only):ap.error("Progress/resume requires authorized live subscription testing")
+    if a.progress and a.resume:ap.error("Choose --progress or --resume, not both")
     if not (1<=a.max_calls<=96 and a.max_reported_usd.is_finite() and Decimal("0.001")<=a.max_reported_usd<=100 and 1000<=a.max_tokens<=2000000 and 30<=a.task_seconds<=600 and .2<=a.poll_interval<=5):
         ap.error("Invalid usage/time limits")
     if a.port is not None and not 8001<=a.port<=8020: ap.error("Sandbox worker port must be 8001–8020")
@@ -659,8 +968,10 @@ def main(argv=None):
         else:
             need(args.subscription_only,"Confirm subscription-only billing in NanoGPT, then rerun with --subscription-only. No inference sent.")
             r.report["billing"]="creator attested subscription-only; provider billing route not independently verifiable"
+            if not args.progress and not args.resume:
+                args.progress=f"crucible_progress_{r.run_id}.json";r.open_progress()
             r.setup();r.suite()
-            passed=all(x["status"]=="pass" for x in r.report["tests"])
+            passed=bool(r.report["tests"]) and all(x["status"]=="pass" for x in r.report["tests"])
             r.report["status"]="passed" if passed else "completed_with_failures";code=0 if passed else 1
     except (Exception,KeyboardInterrupt) as e:
         r.report["status"]="stopped"; r.report["blocker"]=str(e) if isinstance(e,Stop) else type(e).__name__
@@ -671,7 +982,9 @@ def main(argv=None):
             r.cleanup()
             if r.uncertain or r.report.get("final_integrity_error") or any("FAIL" in x.get("status","").upper() or "not safe" in x.get("status","") for x in r.report["cleanup"]):
                 r.report["status"]="stopped_cleanup_unverified";code=1
-        r.write()
+        try:r.write()
+        finally:
+            if r.progress_lock:r.progress_lock.close()
     return code
 
 if __name__=="__main__":

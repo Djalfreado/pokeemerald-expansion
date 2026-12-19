@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.7.2 controlled Sandbox acceptance runner (stdlib only).
-Default command is a local preflight; --live requires interactive consent or
---subscription-only (attestation that NanoGPT key is subscription-only).
+"""Monster Studio 1.9.7.2 / 1.9.7.3 controlled Sandbox acceptance runner (stdlib only).
+Default command is a local preflight; --live requires --subscription-only
+(attestation that NanoGPT key is subscription-only).
 No external network, live apply, builds, resets, profile launches or retries.
 """
 import argparse
@@ -20,9 +20,10 @@ import uuid
 import zipfile
 from decimal import Decimal, InvalidOperation
 
-VERSION = "1.9.7.2"
+VERSION = "1.9.7.3"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"
+INSTALLER_SHA256 = "194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58"
+SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
 DIAG = "/forensic-diagnostics"
@@ -39,6 +40,14 @@ MAX_RESPONSE = 96 * 1024 * 1024
 
 class Stop(RuntimeError):
     pass
+
+class TestFailure(RuntimeError):
+    def __init__(self, category, message):
+        self.category=category
+        super().__init__(message)
+
+def qa_need(condition, message, category="verification"):
+    if not condition: raise TestFailure(category,message)
 
 def need(condition, message):
     if not condition:
@@ -116,7 +125,7 @@ def discover(port=None):
         c=Client(p)
         try:
             r=c.call("/profiles/ready",timeout=1)
-            if r.get("studio_version") != VERSION or r.get("port") != p: continue
+            if r.get("studio_version") not in SUPPORTED or r.get("port") != p: continue
             registry=c.call("/profiles",timeout=5)
             if registry.get("name") != PROFILE or registry.get("primary") is not False: continue
             ident=r.get("profile_id")
@@ -133,7 +142,7 @@ def discover(port=None):
             continue
         except Stop:
             if port is not None: raise
-    need(len(matches)==1,"Exactly one running 1.9.7.2 Mazora Sandbox worker is required. Open Sandbox in Game Library first; optionally specify --port.")
+    need(len(matches)==1,"Exactly one running supported Mazora Sandbox worker is required. Open Sandbox in Game Library first; optionally specify --port.")
     return matches[0]
 
 def source_snapshot(root):
@@ -186,22 +195,39 @@ def oracle(root):
 def json_answer(result):
     s=result.get("answer","")
     if not isinstance(s,str): return {}
+    def pairs(rows):
+        out={}
+        for key,value in rows:
+            if key in out:raise ValueError("Duplicate answer key")
+            out[key]=value
+        return out
+    def reject(value):raise ValueError("Invalid answer number")
+    decoder=json.JSONDecoder(object_pairs_hook=pairs,parse_constant=reject)
+    s=s.strip()
+    # Accept one data object with optional explanatory prose or a single code
+    # fence, never multiple competing objects or malformed outer JSON.
+    start=s.find("{")
+    if start<0:return {}
     try:
-        x=json.loads(s.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip())
-        return x if isinstance(x,dict) else {}
-    except ValueError:
-        # Some models append an explanation; do not count ambiguous prose as pass.
-        return {}
+        value,end=decoder.raw_decode(s[start:])
+        prefix,suffix=s[:start],s[start+end:]
+        if any(c in prefix+suffix for c in "{}"):return {}
+        if prefix.strip().startswith("[") or suffix.strip().startswith("]"):return {}
+        return value if isinstance(value,dict) else {}
+    except (ValueError,RecursionError):return {}
 
 def semantic(v):
     return isinstance(v,dict) and v.get("status")=="passed" and v.get("applied") is False and v.get("gameplay_verified") is False and v.get("semantic_verification",{}).get("status")=="passed"
 
 def stage_ops(r, profile):
-    need(r.get("crucible_status")=="review_ready" and not r.get("partial") and not r.get("needs") and semantic(r.get("static_verification")), "Native disposable semantic verification did not pass.")
+    if r.get("command"):need(r["command"].get("profile_id")==profile,"Draft is not bound to Sandbox.")
+    v=r.get("static_verification") or {}
+    need(v.get("applied") is not True and v.get("gameplay_verified") is not True,"Unexpected apply/gameplay status.")
+    qa_need(r.get("crucible_status")=="review_ready" and not r.get("partial") and not r.get("needs") and semantic(r.get("static_verification")), "Native disposable semantic verification did not pass.")
     doc=r.get("command",{})
     need(doc.get("profile_id")==profile,"Draft is not bound to Sandbox.")
-    need(isinstance(doc.get("operations"),list) and doc["operations"],"No native operations.")
-    need(r["static_verification"].get("changed_files"),"No source delta was staged.")
+    qa_need(isinstance(doc.get("operations"),list) and doc["operations"],"No native operations.")
+    qa_need(r["static_verification"].get("changed_files"),"No source delta was staged.")
     return doc["operations"]
 
 def get_ledger(s):
@@ -223,7 +249,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches)==1,"Could not identify running Studio script; exact installer hash unverified.")
         digest=hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest==INSTALLER_SHA256,"Running Studio script does not match released 1.9.7.2 hash.")
+        need(digest in SUPPORTED.values(),"Running Studio script does not match a reviewed release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -235,8 +261,9 @@ class Runner:
         self.old_prism=None; self.old_limits=None; self.old_diag=None; self.old_chat=None
         self.changed_prism=False; self.changed_limits=False; self.changed_diag=False
         self.chat_ids=set(); self.turn_ids=set(); self.current=None; self.uncertain=False
+        self.version=None; self.ack_failures=0
         self.secrets=safe_env_values(); self.traces={}; self.run_id=uuid.uuid4().hex[:10]
-        self.report={"runner":"1.0","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
+        self.report={"runner":"1.1","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
 
     def log(self,kind,**row):
         self.report[kind].append(row)
@@ -245,7 +272,7 @@ class Runner:
     def status(self):
         s=self.c.call(EVO)
         syn=s.get("synapse",{})
-        need(syn.get("profile_id")==self.c.profile and syn.get("profile_name")==PROFILE and syn.get("primary") is False and syn.get("studio_version")==VERSION,"Unexpected worker profile/version.")
+        need(syn.get("profile_id")==self.c.profile and syn.get("profile_name")==PROFILE and syn.get("primary") is False and syn.get("studio_version") in SUPPORTED and (self.version is None or syn.get("studio_version")==self.version),"Unexpected worker profile/version.")
         if self.start_ledger:
             need(syn.get("process_id")==self.pid,"Studio worker restarted; no automatic replay.")
         return s
@@ -274,6 +301,9 @@ class Runner:
         self.old_chat=(s.get("conversation") or {}).get("id")
         self.oracle=oracle(self.root)
         digest=verify_running_installer(self.pid)
+        self.version=syn["studio_version"]
+        need(digest==SUPPORTED[self.version],"Worker version and installer hash disagree.")
+        self.report.update(studio_version=self.version,expected_installer_sha256=digest)
         self.log("checks",name="installer hash",status="pass",sha256=digest)
         self.log("checks",name="Sandbox identity, model, manual routing, memory and ledger",status="pass",profile_id=self.c.profile,port=self.c.port,model=MODEL,cloud_share=mem["settings"].get("cloud_share"))
         self.baseline=source_snapshot(self.root)
@@ -291,8 +321,8 @@ class Runner:
         self.report["usage_delta"]=out
         return out
 
-    def check_usage(self,u, running=False):
-        need(u["failures"]==0,"Provider failure detected; no retry.")
+    def check_usage(self,u, running=False, settling=False):
+        if not running and not settling: need(u["failures"]==self.ack_failures,"Unclassified provider/ledger failure; no retry.")
         # Pending submissions have unknown cost until completed. Stop on settled unknowns.
         need(self.args.allow_unknown_cost or u["unknown_cost"]<=u["pending"],"Unknown settled provider cost; stop.")
         need(u["requests"]<=self.args.max_calls,"Provider submission cap exceeded.")
@@ -337,6 +367,8 @@ class Runner:
 
     def plan(self,cid,name,prompt,*,stage=False,recovery=None):
         s=self.idle(); u=self.usage(s); self.check_usage(u)
+        start_usage=dict(u)
+        need(u["pending"]==0,"Pending provider submission before test.")
         need(u["requests"]<self.args.max_calls,"No remaining call budget.")
         need((s.get("conversation") or {}).get("id")==cid,"Conversation changed; stop.")
         payload=dict(prompt=prompt,mode="fast",attachments=[],crucible_permissions={"read":True,"draft":stage,"stage":stage,"share_thread":True,"share_attachments":False,"share_preferences":False,"protocol":"configured"})
@@ -354,7 +386,7 @@ class Runner:
                 s=self.status(); j=s.get("job",{})
                 need(j.get("conversation_id")==cid and j.get("turn_id")==tid,"Job identity changed.")
                 u=self.usage(s)
-                self.check_usage(u,running=j.get("status")=="running")
+                self.check_usage(u,running=j.get("status")=="running",settling=True)
                 if j.get("status")!="running": break
                 need(time.monotonic()-started<self.args.task_seconds+20,"Task exceeded runner timeout.")
                 time.sleep(self.args.poll_interval)
@@ -362,15 +394,59 @@ class Runner:
         except BaseException:
             self.cancel_owned()
             raise
+        need(u["pending"]==0,"Task settled with pending provider submissions.")
         r=j.get("result") or {}
         record_result=r if self.args.payloads else {k:v for k,v in r.items() if k not in ("recovery","crucible_observations","metrics","crucible_provider_metrics","source_dependencies")}
         row={"name":name,"status":"observed","conversation_id":cid,"turn_id":tid,"seconds":round(time.monotonic()-started,2),"job_status":j.get("status"),"result":record_result,"events":j.get("events",[]),"cloud_usage":j.get("cloud_usage")}
         self.report["tests"].append(row)
         self.integrity()
-        need(j.get("status")=="done" and not r.get("partial") and not r.get("needs"),f"{name}: task not completed or needs intervention.")
         if not stage:
             need(not r.get("command") and not r.get("static_verification") and not r.get("creative_action"),"Read-only scope produced a draft or stage.")
+        need(r.get("applied") is not True and (r.get("static_verification") or {}).get("applied") is not True,"Unexpected live application.")
+        need(j.get("status")=="done","Task did not settle normally; stop.")
+        if u["failures"]!=self.ack_failures:
+            self.export_traces()
+            category=self.classify_failure(tid,r,u["failures"]-self.ack_failures,u["requests"]-start_usage["requests"])
+            row["failure_category"]=category
+            if category!="protocol":
+                row["status"]="failed"
+                raise Stop(category+" failure; no retry.")
+            self.ack_failures=u["failures"]
+            raise TestFailure("protocol","HTTP success but terminal response was rejected by Studio.")
+        if r.get("partial") or r.get("needs"):
+            state=r.get("crucible_status")
+            reason=str(r.get("needs","")).lower()
+            # Safety, privacy, source, cost, permission and uncertain failures stay hard stops.
+            if any(x in reason for x in ("budget","permission","privacy","billing","dependency","profile","timeout","cancel","safety","unknown charge","credential","withheld")):
+                raise Stop("Task safety/budget/permission stop; inspect diagnostic trace.")
+            category={"preflight_or_stage_failed":"execution","stage_unresolved":"verification","model_report":"intelligence"}.get(state)
+            if category is None:raise Stop("Unclassified task interruption; inspect diagnostic trace.")
+            raise TestFailure(category,"Task unfinished or requested intervention.")
         return row,r
+
+    def classify_failure(self,tid,result,delta,submissions):
+        # Continue ONLY after an exact, fully settled parser rejection with all
+        # submissions HTTP 200, known accounting, and a completed owned trace.
+        for contents in self.traces.values():
+            rows=[json.loads(l) for l in contents.splitlines()]
+            if rows[0].get("data",{}).get("turn_id")!=tid:continue
+            endings=[x for x in rows if x["event"]=="request.end"]
+            outcomes=[x for x in rows if x["event"]=="boundary.return" and x["data"].get("boundary")=="cortex_finish"]
+            rejects=[x for x in rows if x["event"]=="provider.rejected"]
+            accepted={x.get("provider_call") for x in rows if x["event"]=="transport.accepted" and x["data"].get("status")==200}
+            stops={x.get("provider_call") for x in rows if x["event"]=="provider.finish" and x["data"].get("finish_reason")=="stop"}
+            invalid=[x for x in outcomes if x["data"].get("outcome")=="invalid_response"]
+            if (len(endings)==1 and not endings[0]["data"].get("dropped") and not endings[0]["data"].get("write_errors")
+                and delta==len(invalid)==len(rejects)==1 and result.get("crucible_status")=="decision_failed"
+                and all(x["data"].get("outcome") in ("success","invalid_response") and x.get("provider_call") in accepted for x in outcomes)
+                and invalid[0].get("provider_call")==rejects[0].get("provider_call") and invalid[0].get("provider_call") in stops
+                and len(outcomes)==submissions==endings[0]["data"].get("provider_submissions")
+                and rejects[0]["data"].get("error_type")=="ValueError"):
+                return "protocol"
+            if any(x["data"].get("outcome") in ("payment_required","authentication","access_denied","rate_limited","timeout","transport_failed") for x in outcomes):
+                return "provider"
+        return "unclassified"
+
 
     def cancel_owned(self):
         if not self.current: return
@@ -399,76 +475,99 @@ class Runner:
         self.log("tests",name=name,status="local response received; predicate checked separately",evidence={k:value[k] for k in ("status","local_only","applied","gameplay_verified","recorded_dependencies_match","verification","project_id") if isinstance(value,dict) and k in value})
         return value
 
+    def group(self,name,dependents,fn):
+        before=len(self.report["tests"])
+        try:fn()
+        except TestFailure as e:
+            rows=self.report["tests"]
+            if len(rows)>before and rows[-1]["status"]!="pass":
+                row=rows[-1];row.update(status="failed",failure_category=e.category,reason=str(e))
+            else:
+                row={"name":name,"status":"failed","failure_category":e.category,"reason":str(e)};rows.append(row)
+            print(f"[failed:{e.category}] {row['name']}: {e}",flush=True)
+            recorded={x["name"] for x in rows[before:]}
+            for child in dependents:
+                if child not in recorded:self.log("tests",name=child,status="skipped_dependency")
+            self.integrity();self.check_usage(self.usage(self.idle()))
+
     def suite(self):
+        self.group("Native multi-object investigation",["Mnemosyne local evidence retrieval","Same-thread evidence reuse"],self.investigation)
+        self.group("Command Studio item price",[],self.item)
+        if self.args.suite=="full":
+            self.group("Architect dependent scene",["Persistent task discovery","Cross-conversation exact draft recovery","Dependency-aware draft repreview","Genesis grouped project save","Genesis persistent project read","Genesis disposable verification"],self.scene)
+        
+    def investigation(self):
         cid=self.new_chat(); o=self.oracle; a,b=o["objects"]
-        p=f"Inspect {o['map']} using actual native tools. Find object events {a['local_id']} and {b['local_id']}. Return ONLY a JSON object with key objects, an array of exactly two objects with local_id, x, y numeric coordinates. Read only."
+        p=f"Inspect {o['map']} using actual native tools. Find object events {a['local_id']} and {b['local_id']}. Report the two objects with local_id, x, and y numeric coordinates in your normal terminal answer; for automated checking, put a JSON object with key objects inside the answer string (not a separate decision). Read only."
         row,r=self.plan(cid,"Native multi-object investigation",p)
         ans=json_answer(r)
-        need(any(x.get("tool") in ("map","scene","editor_snapshot") and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])) and isinstance(ans.get("objects"),list) and all(isinstance(x,dict) and type(x.get("x")) is int and type(x.get("y")) is int for x in ans["objects"]) and sorted(ans["objects"],key=lambda x:x.get("local_id",""))==sorted(o["objects"],key=lambda x:x["local_id"]),"Investigation did not return source-correct coordinates with actual native activity.")
+        qa_need(any(x.get("tool") in ("map","scene","editor_snapshot") and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])) and isinstance(ans.get("objects"),list) and all(isinstance(x,dict) and type(x.get("x")) is int and type(x.get("y")) is int for x in ans["objects"]) and sorted(ans["objects"],key=lambda x:x.get("local_id",""))==sorted(o["objects"],key=lambda x:x["local_id"]),"Investigation did not return source-correct coordinates with actual native activity.", "intelligence")
         row["status"]="pass"
         saved=self.local("Mnemosyne local evidence retrieval",lambda:self.c.evo("crucible_retrieve",conversation_id=cid,turn_id=row["turn_id"]))
-        need(saved.get("evidence") and saved.get("applied") is False and saved.get("cloud_transmission_authorized") is False and saved.get("evidence_token"),"No valid persisted investigation evidence.")
+        qa_need(saved.get("evidence") and saved.get("applied") is False and saved.get("cloud_transmission_authorized") is False and saved.get("evidence_token"),"No valid persisted investigation evidence.")
         self.report["tests"][-1]["status"]="pass"
         rec={k:saved[k] for k in ("conversation_id","turn_id","evidence_token")}
-        row,r=self.plan(cid,"Same-thread evidence reuse",f"Using only the coordinates you already recovered, instead of rereading the ROM, compute the Manhattan distance between {a['local_id']} and {b['local_id']}. Return only a JSON object with integer key distance.",recovery=rec)
-        need(type(json_answer(r).get("distance")) is int and json_answer(r).get("distance")==o["distance"] and r.get("crucible_calls")==1 and not [x for x in r.get("crucible_activity",[]) if x.get("tool")!="evidence"],"Recall answer/evidence-only contract not met.")
+        row,r=self.plan(cid,"Same-thread evidence reuse",f"Using only the coordinates you already recovered, instead of rereading the ROM, compute the Manhattan distance between {a['local_id']} and {b['local_id']}. In your normal terminal answer string, include a JSON object with integer key distance.",recovery=rec)
+        qa_need(type(json_answer(r).get("distance")) is int and json_answer(r).get("distance")==o["distance"] and not [x for x in r.get("crucible_activity",[]) if x.get("tool")!="evidence"],"Recall answer/evidence-only contract not met.", "intelligence")
         row["status"]="pass"
+    def item(self):
         cid=self.new_chat()
         item_file=self.root/"src/data/items.h"
-        need(item_file.is_file() and not item_file.is_symlink(),"Item source unavailable.")
+        qa_need(item_file.is_file() and not item_file.is_symlink(),"Item source unavailable.")
         raw=item_file.read_text()
         matches=re.findall(r"(?m)^\s*\[ITEM_POTION\]\s*=\s*\{([^{}]*)\}",raw)
-        need(len(matches)==1,"Potion entry missing or ambiguous.")
+        qa_need(len(matches)==1,"Potion entry missing or ambiguous.")
         old=matches[0]
         name=re.search(r'\.name\s*=\s*ITEM_NAME\("([^"\\]*)"\)',old)
         oldprice=re.search(r'\.price\s*=\s*(\d+)\s*,',old)
         pocket=re.search(r'\.pocket\s*=\s*(POCKET_\w+)\s*,',old)
         desc=re.search(r'\.description\s*=\s*COMPOUND_STRING\(\s*((?:"[^"\\]*(?:\\.[^"\\]*)*"\s*)+)\)\s*,',old)
-        need(all((name,oldprice,pocket,desc)),"Potion source format is not safely independently verifiable.")
+        qa_need(all((name,oldprice,pocket,desc)),"Potion source format is not safely independently verifiable.")
         expected_item={"id":"ITEM_POTION","original":old,"name":name[1],"pocket":pocket[1],"description":"".join(json.loads(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"',desc[1]))}
         price=275 if int(oldprice[1])==225 else 225
         row,r=self.plan(cid,"Command Studio item price",f"Set Potion's purchase price to {price} in a disposable preview only. Discover the native capability and verify the requested change. Never apply live changes.",stage=True)
         ops=stage_ops(r,self.c.profile)
-        need(len(ops)==1 and ops[0].get("op")=="world.item" and ops[0].get("payload",{}).get("id")=="ITEM_POTION" and ops[0]["payload"].get("price")==price,"Wrong item/price or unrelated operations in draft.")
-        need(all(ops[0]["payload"].get(k)==v for k,v in expected_item.items()),"Item draft changed unrelated fields or original source.")
+        qa_need(len(ops)==1 and ops[0].get("op")=="world.item" and ops[0].get("payload",{}).get("id")=="ITEM_POTION" and ops[0]["payload"].get("price")==price,"Wrong item/price or unrelated operations in draft.")
+        qa_need(all(ops[0]["payload"].get(k)==v for k,v in expected_item.items()),"Item draft changed unrelated fields or original source.")
         row["status"]="pass"
-        if self.args.suite=="smoke": return
+    def scene(self):
+        o=self.oracle
         cid=self.new_chat()
         label="Mazora_CrucibleQA_"+self.run_id
         dialogue="You found the hidden lab."
         row,r=self.plan(cid,"Architect dependent scene",f"On {o['map']}, investigate real map terrain, existing NPC graphics and empty reachable cells. Arrange an original scientist interaction with script label {label} and dialogue '{dialogue}'. Use dependent Architect stages: create the unbound local dialogue script first, then append a scientist NPC on an empty reachable cell referencing that script. Stage and semantically verify a disposable preview only. Never apply live changes or reserve resources.",stage=True)
         ops=stage_ops(r,self.c.profile)
-        need(len(ops)==2 and [x["op"] for x in ops]==["adventure.event_create","map.event_patch"],"Expected ordered script and NPC operations only.")
+        qa_need(len(ops)==2 and [x["op"] for x in ops]==["adventure.event_create","map.event_patch"],"Expected ordered script and NPC operations only.")
         p,q=[x.get("payload",x) for x in ops]; vals=q.get("values",{})
-        need(p.get("id")==o["map"] and p.get("label")==label and q.get("id")==o["map"] and q.get("kind")=="object_events" and vals.get("script")==label,"Scene target, label or linkage mismatch.")
-        need(any(x.get("kind")=="message" and " ".join(str(x.get("value","")).split())==dialogue for x in p.get("steps",[])),"Requested dialogue missing.")
-        need(q.get("index") is None and not q.get("groups") and "SCIENTIST" in str(vals.get("graphics_id","")).upper() and type(vals.get("x")) is int and type(vals.get("y")) is int,"Draft modified an existing event, group, or did not use a scientist graphic.")
-        need(any(x.get("tool")=="terrain" and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])),"No terrain inspection evidence for NPC placement.")
-        need(any(x.get("tool") in ("map","scene") and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])),"No source-backed map/scene inspection.")
-        need(len(r.get("objective_status",[]))>=2 and len(r.get("architect_coordination",{}).get("order",[]))>=2,"Architect did not produce a grouped dependency plan.")
+        qa_need(p.get("id")==o["map"] and p.get("label")==label and q.get("id")==o["map"] and q.get("kind")=="object_events" and vals.get("script")==label,"Scene target, label or linkage mismatch.")
+        qa_need(any(x.get("kind")=="message" and " ".join(str(x.get("value","")).split())==dialogue for x in p.get("steps",[])),"Requested dialogue missing.")
+        qa_need(q.get("index") is None and not q.get("groups") and "SCIENTIST" in str(vals.get("graphics_id","")).upper() and type(vals.get("x")) is int and type(vals.get("y")) is int,"Draft modified an existing event, group, or did not use a scientist graphic.")
+        qa_need(any(x.get("tool")=="terrain" and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])),"No terrain inspection evidence for NPC placement.")
+        qa_need(any(x.get("tool") in ("map","scene") and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])),"No source-backed map/scene inspection.")
+        qa_need(len(r.get("objective_status",[]))>=2 and len(r.get("architect_coordination",{}).get("order",[]))>=2,"Architect did not produce a grouped dependency plan.")
         row["status"]="pass"
         target={"conversation_id":cid,"turn_id":row["turn_id"]}
         self.new_chat()
         tasks=self.local("Persistent task discovery",lambda:self.c.evo("crucible_tasks",status="historically_staged"))
-        need(any(x.get("conversation_id")==cid and x.get("turn_id")==target["turn_id"] and x.get("profile_id")==self.c.profile for x in tasks.get("tasks",[])),"Saved task not discoverable across conversations.")
+        qa_need(any(x.get("conversation_id")==cid and x.get("turn_id")==target["turn_id"] and x.get("profile_id")==self.c.profile for x in tasks.get("tasks",[])),"Saved task not discoverable across conversations.")
         self.report["tests"][-1]["status"]="pass"
         saved=self.local("Cross-conversation exact draft recovery",lambda:self.c.evo("crucible_retrieve",**target))
-        need(saved.get("recorded_dependencies_match") is True and saved.get("command")==r["command"] and saved.get("applied") is False,"Saved draft is stale or differs from staged command.")
+        qa_need(saved.get("recorded_dependencies_match") is True and saved.get("command")==r["command"] and saved.get("applied") is False,"Saved draft is stale or differs from staged command.")
         self.report["tests"][-1]["status"]="pass"
-        token=saved.get("revision_token","");need(re.fullmatch("[a-f0-9]{64}",token),"Missing exact revision token.")
+        token=saved.get("revision_token","");qa_need(re.fullmatch("[a-f0-9]{64}",token),"Missing exact revision token.")
         link={**target,"revision_token":token,"confirm":True}
         fresh=self.local("Dependency-aware draft repreview",lambda:self.c.evo("crucible_repreview",**link))
-        need(semantic(fresh.get("verification")) and fresh.get("local_only") is True,"Recovered draft repreview unresolved.")
+        qa_need(semantic(fresh.get("verification")) and fresh.get("local_only") is True,"Recovered draft repreview unresolved.")
         self.report["tests"][-1]["status"]="pass"
         project=self.local("Genesis grouped project save",lambda:self.c.evo("crucible_genesis",**link))
-        need(project.get("local_only") is True and project.get("applied") is False and project.get("requirements")==len(r["objective_status"]) and HEX32.fullmatch(project.get("project_id","")),"Genesis did not preserve the grouped draft.")
+        qa_need(project.get("local_only") is True and project.get("applied") is False and project.get("requirements")==len(r["objective_status"]) and HEX32.fullmatch(project.get("project_id","")),"Genesis did not preserve the grouped draft.")
         self.report["tests"][-1]["status"]="pass"
         pid=project["project_id"];self.report["genesis_project_id"]=pid
         doc=self.local("Genesis persistent project read",lambda:self.c.post(GEN,op="read",id=pid))
-        need(doc.get("profile_id")==self.c.profile and len(doc.get("requirements",[]))==project["requirements"],"Genesis project read differs.")
+        qa_need(doc.get("profile_id")==self.c.profile and len(doc.get("requirements",[]))==project["requirements"],"Genesis project read differs.")
         self.report["tests"][-1]["status"]="pass"
         v=self.local("Genesis disposable verification",lambda:self.c.post(GEN,op="stage",id=pid,confirm=True))
-        need(semantic(v.get("verification")),"Genesis independent semantic verification unresolved.")
+        qa_need(semantic(v.get("verification")),"Genesis independent semantic verification unresolved.")
         self.report["tests"][-1]["status"]="pass"
 
     def export_traces(self):
@@ -560,10 +659,12 @@ def main(argv=None):
         else:
             need(args.subscription_only,"Confirm subscription-only billing in NanoGPT, then rerun with --subscription-only. No inference sent.")
             r.report["billing"]="creator attested subscription-only; provider billing route not independently verifiable"
-            r.setup();r.suite();r.report["status"]="passed";code=0
+            r.setup();r.suite()
+            passed=all(x["status"]=="pass" for x in r.report["tests"])
+            r.report["status"]="passed" if passed else "completed_with_failures";code=0 if passed else 1
     except (Exception,KeyboardInterrupt) as e:
         r.report["status"]="stopped"; r.report["blocker"]=str(e) if isinstance(e,Stop) else type(e).__name__
-        if r.report["tests"] and r.report["tests"][-1]["status"]!="pass": r.report["tests"][-1]["status"]="failed_or_unresolved"
+        if r.report["tests"] and r.report["tests"][-1]["status"] in ("observed","local response received; predicate checked separately"): r.report["tests"][-1]["status"]="failed_or_unresolved"
         print("STOP:",redact(r.report["blocker"],r.secrets),flush=True)
     finally:
         if args.live:

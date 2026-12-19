@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.7.2–1.9.7.4 controlled Sandbox acceptance runner (stdlib only).
+"""Monster Studio 1.9.7.2–1.9.7.5 controlled Sandbox acceptance runner (stdlib only).
 Default command is a local preflight; --live requires --subscription-only
 (attestation that NanoGPT key is subscription-only).
 No external network, live apply, builds, resets, profile launches or retries.
@@ -21,10 +21,10 @@ import uuid
 import zipfile
 from decimal import Decimal, InvalidOperation
 
-VERSION = "1.9.7.4"
+VERSION = "1.9.7.5"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "b4cdcffd3b7ba75916456dfedb54f5b121251dc0b0d34330c93dec95a84816e6"
-SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.3":"194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58", "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
+INSTALLER_SHA256 = "020c2872464ae263757c0747eed54702ac1c06275ea59b93ec77d480355e4e26"
+SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.4":"b4cdcffd3b7ba75916456dfedb54f5b121251dc0b0d34330c93dec95a84816e6", "1.9.7.3":"194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58", "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
 DIAG = "/forensic-diagnostics"
@@ -265,7 +265,7 @@ class Runner:
         self.chat_ids=set(); self.turn_ids=set(); self.current=None; self.uncertain=False
         self.version=None; self.ack_failures=0
         self.secrets=safe_env_values(); self.traces={}; self.run_id=uuid.uuid4().hex[:10]
-        self.report={"runner":"1.2","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
+        self.report={"runner":"1.3","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
 
     def log(self,kind,**row):
         self.report[kind].append(row)
@@ -311,7 +311,7 @@ class Runner:
         self.baseline=source_snapshot(self.root)
         self.log("checks",name="native source baseline",status="pass",files=len(self.baseline))
         self.report["oracle"]=self.oracle
-        if getattr(self.args,"progress",None) or getattr(self.args,"resume",None):self.open_progress()
+        if getattr(self.args,"progress",None) or getattr(self.args,"resume",None) or getattr(self.args,"migrate_progress",None):self.open_progress()
 
     def usage(self,s):
         ledger=get_ledger(s); base=self.start_ledger
@@ -331,7 +331,7 @@ class Runner:
         need(u["requests"]<=self.args.max_calls,"Provider submission cap exceeded.")
         need(Decimal(u["reported_usd"])<self.args.max_reported_usd,"Reported USD threshold reached (not actual prepaid billing).")
         need(u["prompt_tokens"]+u["completion_tokens"]<self.args.max_tokens,"Reported token threshold reached.")
-        if running: need(u["requests"]<self.args.max_calls or u["pending"]>0,"Provider call budget depleted.")
+        # At equality the server daily ceiling remains enforced; allow local finalization.
 
     def integrity(self):
         now=source_snapshot(self.root)
@@ -374,7 +374,8 @@ class Runner:
         need(u["pending"]==0,"Pending provider submission before test.")
         need(u["requests"]<self.args.max_calls,"No remaining call budget.")
         need((s.get("conversation") or {}).get("id")==cid,"Conversation changed; stop.")
-        payload=dict(prompt=prompt,mode="fast",attachments=[],crucible_permissions={"read":read,"draft":stage,"stage":stage,"share_thread":True,"share_attachments":False,"share_preferences":False,"protocol":"configured"})
+        mode=getattr(self.args,"task_mode","balanced") if stage else "fast"
+        payload=dict(prompt=prompt,mode=mode,attachments=[],crucible_permissions={"read":read,"draft":stage,"stage":stage,"share_thread":True,"share_attachments":False,"share_preferences":False,"protocol":"configured"})
         if recovery: payload["crucible_recovery"]=recovery
         print(f"[running] {name}",flush=True)
         started=time.monotonic()
@@ -400,7 +401,7 @@ class Runner:
         need(u["pending"]==0,"Task settled with pending provider submissions.")
         r=j.get("result") or {}
         record_result=r if self.args.payloads else {k:v for k,v in r.items() if k not in ("recovery","crucible_observations","metrics","crucible_provider_metrics","source_dependencies")}
-        row={"name":name,"status":"observed","conversation_id":cid,"turn_id":tid,"seconds":round(time.monotonic()-started,2),"job_status":j.get("status"),"result":record_result,"events":j.get("events",[]),"cloud_usage":j.get("cloud_usage")}
+        row={"name":name,"status":"observed","conversation_id":cid,"turn_id":tid,"seconds":round(time.monotonic()-started,2),"job_status":j.get("status"),"task_mode":mode,"result":record_result,"events":j.get("events",[]),"cloud_usage":j.get("cloud_usage")}
         row["usage_delta"]={k:u[k]-start_usage[k] for k in ("requests","failures","prompt_tokens","completion_tokens","unknown_cost")}
         row["usage_delta"]["reported_usd"]=str(Decimal(u["reported_usd"])-Decimal(start_usage["reported_usd"]))
         self.report["tests"].append(row)
@@ -421,6 +422,14 @@ class Runner:
         if r.get("partial") or r.get("needs"):
             state=r.get("crucible_status")
             reason=str(r.get("needs","")).lower()
+            # Only a confirmed local decision ceiling is noncritical. Global
+            # request/token/spending ceilings still stop in check_usage/setup.
+            budget=r.get("crucible_decision_budget",{})
+            count=row["usage_delta"]["requests"]
+            if (state=="budget_exhausted" and reason=="budget_exhausted" and budget=={"kind":"task_decision","limit":count,"used":count,"remaining":0,"exhausted":True}
+                and count=={"fast":6,"balanced":12,"deep":18}[mode] and r.get("crucible_calls")==count and r.get("crucible_decision_attempts")==count
+                and row["usage_delta"]["failures"]==row["usage_delta"]["unknown_cost"]==0 and not any(r.get(k) for k in ("command","creative_action","static_verification"))):
+                raise TestFailure("task_decision_budget","Task used its authorized "+mode+" decision allowance; no automatic retry.")
             # Safety, privacy, source, cost, permission and uncertain failures stay hard stops.
             if any(x in reason for x in ("budget","permission","privacy","billing","dependency","profile","timeout","cancel","safety","unknown charge","credential","withheld")):
                 raise Stop("Task safety/budget/permission stop; inspect diagnostic trace.")
@@ -496,6 +505,8 @@ class Runner:
             self.integrity();self.check_usage(self.usage(self.idle()))
 
     def open_progress(self):
+        migration=getattr(self.args,"migrate_progress",None)
+        if migration:self.args.progress=f"crucible_progress_{self.run_id}.json"
         path=Path(self.args.resume or self.args.progress).absolute()
         identity={"installer":self.report["expected_installer_sha256"],"runner":hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),"profile":self.c.profile,"source":hashlib.sha256(json.dumps(self.baseline,sort_keys=True).encode()).hexdigest(),"suite":self.args.suite}
         self.progress_path=path
@@ -506,7 +517,30 @@ class Runner:
         except BlockingIOError:raise Stop("Another runner owns this progress file.")
         caps={"calls":self.args.max_calls,"max_input_output":self.args.max_tokens,"usd":str(self.args.max_reported_usd)}
         totals={k:self.start_ledger["total"][k] for k in ("requests","prompt_tokens","completion_tokens","unknown_cost","reported_usd")}
-        if self.args.resume:
+        if migration:
+            oldpath=Path(migration).absolute()
+            need(oldpath.is_file() and not oldpath.is_symlink() and oldpath.stat().st_size<100*1024*1024,"Invalid migration source.")
+            raw=oldpath.read_bytes()
+            # This migration is deliberately specific to the verified live run.
+            need(hashlib.sha256(raw).hexdigest()=="dc75d4248566eb185cfc68ec1cebd52ad482e62338dc96b442ee2e8e94b15b9a","This migration supports only the verified 6ea23c4a36 progress file.")
+            prior=json.loads(raw)
+            expected={**identity,"installer":SUPPORTED["1.9.7.4"],"runner":"9be0ecf326f1ff00ef39c59232ba157cc570c684e77ccbca42b6bc4ffc43eb21"}
+            need(self.version==VERSION and prior["identity"]==expected,"Migration requires the new exact installer, same Sandbox source and full suite.")
+            used={k:totals[k]-prior["budget_start"][k] for k in ("requests","prompt_tokens","completion_tokens","unknown_cost")}
+            usd=Decimal(totals["reported_usd"])-Decimal(prior["budget_start"]["reported_usd"])
+            need(all(v>=0 for v in used.values()) and usd>=0 and used["unknown_cost"]==0,"Previous usage ledger cannot be safely reconciled.")
+            old=prior["budget"]
+            self.args.max_calls=min(caps["calls"],old["calls"]-used["requests"])
+            self.args.max_tokens=min(caps["max_input_output"],old["max_input_output"]-used["prompt_tokens"]-used["completion_tokens"])
+            self.args.max_reported_usd=min(Decimal(caps["usd"]),Decimal(old["usd"])-usd)
+            need(self.args.max_calls>0 and self.args.max_tokens>0 and self.args.max_reported_usd>0,"Prior allowance exhausted. Start an explicitly authorized new run instead.")
+            self.report["prior_usage"]=used|{"reported_usd":str(usd)}
+            # Historical results are not current-version certification. The
+            # known settled Architect POST can be tested anew on the new version.
+            history={"identity":prior["identity"],"run_id":prior["run_id"],"groups":prior["groups"],"sha256":hashlib.sha256(raw).hexdigest()}
+            self.progress={"identity":identity,"run_id":self.run_id,"groups":{},"budget":{"calls":used["requests"]+self.args.max_calls,"max_input_output":used["prompt_tokens"]+used["completion_tokens"]+self.args.max_tokens,"usd":str(usd+self.args.max_reported_usd)},"budget_start":prior["budget_start"],"history":history}
+            with path.open("x") as f:os.chmod(path,0o600);json.dump(redact(self.progress,self.secrets),f)
+        elif self.args.resume:
             need(path.is_file() and not path.is_symlink() and path.stat().st_size<100*1024*1024,"Invalid progress file.")
             p=json.loads(path.read_text())
             need(p.get("identity")==identity and isinstance(p.get("groups"),dict),"Progress dependencies differ. Start a new run explicitly.")
@@ -534,6 +568,8 @@ class Runner:
         else:
             self.progress={"identity":identity,"run_id":self.run_id,"groups":{},"budget":caps,"budget_start":totals}
             with path.open("x") as f:os.chmod(path,0o600);json.dump(self.progress,f)
+        if self.progress.get("history"):
+            self.report["historical_results"]=self.progress["history"]
         self.report["progress_file"]=path.name
 
     def save_progress(self):
@@ -547,6 +583,11 @@ class Runner:
 
     def tracked_group(self,name,dependents,fn):
         if self.progress is None:return self.group(name,dependents,fn)
+        history=self.progress.get("history",{}).get("groups",{})
+        if name=="Native multi-object investigation" and name in history:
+            for row in history[name]["rows"]:
+                self.report["tests"].append({"name":row["name"],"status":"historical_pass","verified_on":"1.9.7.4","previously_completed":True})
+            return
         g=self.progress["groups"].get(name)
         if g:
             if g["state"]=="settled":
@@ -814,20 +855,27 @@ class Runner:
         qa_need(type(json_answer(r).get("distance")) is int and json_answer(r).get("distance")==o["distance"] and not [x for x in r.get("crucible_activity",[]) if x.get("tool")!="evidence"],"Recall answer/evidence-only contract not met.", "intelligence")
         row["status"]="pass"
     def item(self):
-        cid=self.new_chat()
         item_file=self.root/"src/data/items.h"
         qa_need(item_file.is_file() and not item_file.is_symlink() and item_file.resolve()==item_file,"Item source unavailable.","unsupported")
         raw=item_file.read_text()
+        # Match exactly the native editable subset, but parse field values
+        # independently and reject duplicates/conditional branches.
         matches=re.findall(r"(?m)^\s*\[ITEM_POTION\]\s*=\s*\{([^{}]*)\}",raw)
-        qa_need(len(matches)==1,"Potion entry missing or ambiguous.")
+        qa_need(len(matches)==1,"Potion entry missing or ambiguous.","unsupported")
         old=matches[0]
-        name=re.search(r'\.name\s*=\s*ITEM_NAME\("([^"\\]*)"\)',old)
-        oldprice=re.search(r'\.price\s*=\s*(\d+)\s*,',old)
-        pocket=re.search(r'\.pocket\s*=\s*(POCKET_\w+)\s*,',old)
-        desc=re.search(r'\.description\s*=\s*COMPOUND_STRING\(\s*((?:"[^"\\]*(?:\\.[^"\\]*)*"\s*)+)\)\s*,',old)
-        qa_need(all((name,oldprice,pocket,desc)),"Potion source format is not safely independently verifiable.")
-        expected_item={"id":"ITEM_POTION","original":old,"name":name[1],"pocket":pocket[1],"description":"".join(json.loads(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"',desc[1]))}
-        price=275 if int(oldprice[1])==225 else 225
+        qa_need("#" not in old,"Potion has conditional C fields; native editor does not support these.","unsupported")
+        name=re.findall(r'\.name\s*=\s*ITEM_NAME\("([^"\\]*)"\)',old)
+        prices=re.findall(r'\.price\s*=\s*(\d+)\s*,',old)
+        pocket=re.findall(r'\.pocket\s*=\s*(POCKET_\w+)\s*,',old)
+        desc=re.findall(r'\.description\s*=\s*COMPOUND_STRING\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\)\s*,',old)
+        missing=[k for k,v in (("name",name),("price",prices),("pocket",pocket),("description",desc)) if len(v)!=1]
+        qa_need(not missing,"Potion not supported by native literal item format: "+", ".join(missing),"unsupported")
+        try:description="".join(json.loads(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"',desc[0]))
+        except ValueError:raise TestFailure("unsupported","Potion description contains unsupported C string escapes.")
+        expected_item={"id":"ITEM_POTION","original":old,"name":name[0],"pocket":pocket[0],"description":description}
+        oldprice=int(prices[0])
+        cid=self.new_chat()
+        price=275 if oldprice==225 else 225
         row,r=self.plan(cid,"Command Studio item price",f"Set Potion's purchase price to {price} in a disposable preview only. Discover the native capability and verify the requested change. Never apply live changes.",stage=True)
         ops=stage_ops(r,self.c.profile)
         qa_need(len(ops)==1 and ops[0].get("op")=="world.item" and ops[0].get("payload",{}).get("id")=="ITEM_POTION" and ops[0]["payload"].get("price")==price,"Wrong item/price or unrelated operations in draft.")
@@ -941,6 +989,7 @@ def parse(argv=None):
     ap.add_argument("--max-calls",type=int,default=24)
     ap.add_argument("--max-reported-usd",type=Decimal,default=Decimal("0.25"))
     ap.add_argument("--max-tokens",type=int,default=240000)
+    ap.add_argument("--task-mode",choices=("fast","balanced","deep"),default="balanced",help="Authorized per-staging-task decision ceiling (6/12/18); global limits unchanged")
     ap.add_argument("--task-seconds",type=int,default=150)
     ap.add_argument("--poll-interval",type=float,default=1)
     ap.add_argument("--allow-unknown-cost",action="store_true",help="Continue after successful unknown-cost completions ONLY with subscription-only attestation")
@@ -948,11 +997,12 @@ def parse(argv=None):
     ap.add_argument("--output",help="New ZIP output path")
     ap.add_argument("--progress",help="New persistent progress JSON path")
     ap.add_argument("--resume",help="Resume from existing progress JSON; does not repeat interrupted groups")
+    ap.add_argument("--migrate-progress",help="Migrate verified 6ea23c4a36 progress to 1.9.7.5 using remaining allowance; retain historic results separately")
     ap.add_argument("--renew-budget",action="store_true",help="Explicitly authorize new bounded allowance on resume (never auto-replay)")
     a=ap.parse_args(argv)
     if a.renew_budget and (not a.resume or not a.live or not a.subscription_only):ap.error("--renew-budget requires authorized live subscription resume")
-    if (a.progress or a.resume) and (not a.live or not a.subscription_only):ap.error("Progress/resume requires authorized live subscription testing")
-    if a.progress and a.resume:ap.error("Choose --progress or --resume, not both")
+    if (a.progress or a.resume or a.migrate_progress) and (not a.live or not a.subscription_only):ap.error("Progress/resume requires authorized live subscription testing")
+    if sum(bool(x) for x in (a.progress,a.resume,a.migrate_progress))>1:ap.error("Choose --progress, --resume, or --migrate-progress")
     if not (1<=a.max_calls<=96 and a.max_reported_usd.is_finite() and Decimal("0.001")<=a.max_reported_usd<=100 and 1000<=a.max_tokens<=2000000 and 30<=a.task_seconds<=600 and .2<=a.poll_interval<=5):
         ap.error("Invalid usage/time limits")
     if a.port is not None and not 8001<=a.port<=8020: ap.error("Sandbox worker port must be 8001–8020")
@@ -968,11 +1018,13 @@ def main(argv=None):
         else:
             need(args.subscription_only,"Confirm subscription-only billing in NanoGPT, then rerun with --subscription-only. No inference sent.")
             r.report["billing"]="creator attested subscription-only; provider billing route not independently verifiable"
-            if not args.progress and not args.resume:
+            if not args.progress and not args.resume and not args.migrate_progress:
                 args.progress=f"crucible_progress_{r.run_id}.json";r.open_progress()
             r.setup();r.suite()
             passed=bool(r.report["tests"]) and all(x["status"]=="pass" for x in r.report["tests"])
-            r.report["status"]="passed" if passed else "completed_with_failures";code=0 if passed else 1
+            historical=any(x["status"]=="historical_pass" for x in r.report["tests"])
+            historical_ok=historical and all(x["status"] in ("pass","historical_pass") for x in r.report["tests"])
+            r.report["status"]="passed" if passed else "completed_with_historical_results" if historical_ok else "completed_with_failures";code=0 if passed else 1
     except (Exception,KeyboardInterrupt) as e:
         r.report["status"]="stopped"; r.report["blocker"]=str(e) if isinstance(e,Stop) else type(e).__name__
         if r.report["tests"] and r.report["tests"][-1]["status"] in ("observed","local response received; predicate checked separately"): r.report["tests"][-1]["status"]="failed_or_unresolved"

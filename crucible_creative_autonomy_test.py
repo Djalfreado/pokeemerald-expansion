@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.8.2 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.8.3 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.8.2"
+VERSION = "1.9.8.3"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "a884f11900a354eb206d72bf57eb649203b0001cf533e837049c469f14f86b7f"
+INSTALLER_SHA256 = "e074502b8b227731194142a81c3e4cfbaae2e73652d49fff500964dfb314d448"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.2) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.3) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.2 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.3 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -367,6 +367,60 @@ def verify_creative_package(result, *, profile_id, target, labels):
     qa_need(len({(n["x"], n["y"]) for n in npc_placements}) == len(npc_placements), "Appended NPCs share the same coordinates.", "verification")
     qa_need(bound_scripts >= {scout_lbl, archivist_lbl}, f"Both {scout_lbl} and {archivist_lbl} must be bound to appended NPCs (bound={sorted(bound_scripts)}).", "intelligence")
 
+    # 4b. Static BFS reachability on collision grid from walkable warp/event approaches
+    def walkable(cx, cy):
+        if not (0 <= cx < w and 0 <= cy < h):
+            return False
+        cw = int.from_bytes(raw_cells[2 * (cy * w + cx):2 * (cy * w + cx) + 2], "little")
+        return ((cw >> 10) & 3) == 0
+
+    seeds = []
+    for k in ("warp_events", "object_events", "coord_events"):
+        for ev in (md.get(k) or []):
+            ex, ey = ev.get("x"), ev.get("y")
+            if type(ex) is int and type(ey) is int:
+                for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if walkable(ex + dx, ey + dy) and (ex + dx, ey + dy) not in occupied:
+                        seeds.append((ex + dx, ey + dy))
+    if not seeds:
+        seeds = [(cx, cy) for cy in range(h) for cx in range(w) if walkable(cx, cy)][:1]
+    visited = set(seeds)
+    q_bfs = list(seeds)
+    while q_bfs:
+        cx, cy = q_bfs.pop(0)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx, ny = cx + dx, cy + dy
+            if (nx, ny) not in visited and walkable(nx, ny) and (nx, ny) not in occupied:
+                visited.add((nx, ny))
+                q_bfs.append((nx, ny))
+    for npc in npc_placements:
+        nx, ny = npc["x"], npc["y"]
+        approachable = any((nx + dx, ny + dy) in visited for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        qa_need(approachable, f"NPC at ({nx},{ny}) is not orthogonally reachable on static collision grid.", "verification")
+
+    # 4c. Interconnected script semantics & safe flag/var audit
+    story_warnings = []
+    unsafe_prefixes = ("FLAG_SYS_", "FLAG_BADGE", "FLAG_DEFEATED_", "VAR_LITTLEROOT_INTRO", "VAR_BIRCH_LAB")
+    for o in ops:
+        op = o.get("op")
+        p = o.get("payload", o)
+        if op in BRANCH_OPS and p.get("label") == scout_lbl:
+            ch = next((s["value"] for s in p.get("steps", []) if isinstance(s, dict) and s.get("kind") == "choice"), {})
+            qa_need(ch.get("yes") and ch.get("no") and ch.get("yes") != ch.get("no"), "Branching conversation must have distinct yes/no replies.", "intelligence")
+        if op in COND_OPS and p.get("label") == archivist_lbl:
+            qa_need(p.get("yes") and p.get("no") and p.get("yes") != p.get("no"), "Conditional script must have distinct yes/no branches.", "intelligence")
+            sym = str(p.get("symbol", ""))
+            if sym.startswith(unsafe_prefixes):
+                story_warnings.append(f"Condition references story-critical/system symbol: {sym}")
+        if op in CINEMA_OPS and p.get("label") == signal_lbl:
+            kinds = [s.get("kind") for s in p.get("steps", []) if isinstance(s, dict)]
+            qa_need(any(k in ("fade", "weather", "music") for k in kinds) and "message" in kinds, "Cinematic script missing visual/audio effect or dialogue.", "intelligence")
+        for s in (p.get("steps") or []):
+            if isinstance(s, dict) and s.get("kind") in ("setflag", "clearflag"):
+                fv = str(s.get("value", ""))
+                if fv.startswith(unsafe_prefixes):
+                    story_warnings.append(f"Script mutates story-critical/system flag: {fv}")
+
     # 5. Architect dependency plan
     order = result.get("architect_coordination", {}).get("order", [])
     obj_status = result.get("objective_status", [])
@@ -380,6 +434,8 @@ def verify_creative_package(result, *, profile_id, target, labels):
         "npc_placements": npc_placements,
         "changed_files": sv.get("changed_files", []),
         "static_collision_verified": True,
+        "static_reachability_verified": True,
+        "story_safety_warnings": story_warnings,
         "gameplay_verified": False,
     }
 
@@ -430,7 +486,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.0",
+            "runner": "creative-autonomy-1.1",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -631,7 +687,7 @@ class CreativeRunner:
             f"   - Create an original cinematic sequence script labeled {labels['signal']} (adventure.cinematic_create with a fade or weather shift, a delay, dialogue, and restore).\n"
             f"3. Dependent NPC Placement: after the scripts exist, append TWO distinct NPCs on TWO different empty, collision-free reachable cells of {mid} "
             f"using real discovered OBJ_EVENT_GFX_* sprites and MOVEMENT_TYPE_* values: bind NPC 1 to {labels['scout']} and NPC 2 to {labels['archivist']}.\n"
-            f"Stage and semantically verify the complete creative package as a disposable preview only. Never apply live changes."
+            f"Keep every GBA dialogue/choice line <= 30 printable ASCII characters (max 2 lines per step), and avoid mutating story-critical intro variables or system flags. Stage and semantically verify the complete creative package as a disposable preview only. Never apply live changes."
         )
         cid = self.new_chat()
         try:
@@ -755,7 +811,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.8.2 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.8.3 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

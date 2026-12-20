@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.9.2 — 7-Tier Crucible Gauntlet Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.9.3 — 7-Tier Crucible Gauntlet Acceptance Runner (stdlib only).
 
 Stress-tests Porygon-Z across escalating ROM-development complexity without modifying
 any live ROM source files:
@@ -32,9 +32,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.9.2"
+VERSION = "1.9.9.3"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "06269dbdc857b117909aaddff63a7f27d0d9ca777f66d2bf97cfbdc7d169e2b0"
+INSTALLER_SHA256 = "a6a6dbea150c329dfb04ff559a0ee5aae15cc52807a91e98a1e38bcebcfd73c5"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -326,7 +326,7 @@ class GauntletRunner:
         self.last_staged = None  # (cid, tid, token, result)
         self.runtime_env = {}
         self.report = {
-            "runner": "crucible-gauntlet-1.2",
+            "runner": "crucible-gauntlet-1.3",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -761,7 +761,7 @@ class GauntletRunner:
                     z.writestr(name, contents)
                 for name, raw in self.frames.items():
                     z.writestr(name, raw)
-                z.writestr("README.txt", "Monster Studio 1.9.9.2 — 7-Tier Crucible Gauntlet Results. Disposable staging/emulation only; zero live ROM modifications.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.9.3 — 7-Tier Crucible Gauntlet Results. Disposable staging/emulation only; zero live ROM modifications.\n")
         print(f"Results: {out}", flush=True)
 
 

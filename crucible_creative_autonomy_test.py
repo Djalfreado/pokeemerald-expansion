@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.8.5 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.8.6 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.8.5"
+VERSION = "1.9.8.6"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "a875bfb8ceece7a7354619ce0739ddff20c44ccacfd76a25c51b8d4658dff90e"
+INSTALLER_SHA256 = "1be9fe033eccd020954c388a6d7bf576dfb7d583b8540a3c0441c97516554d34"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.5) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.6) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.5 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.6 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -439,6 +439,8 @@ def verify_creative_package(result, *, profile_id, target, labels):
             sym = str(p.get("symbol", ""))
             refs = scan_live_refs(sym)
             story_audit.append({"symbol": sym, "access": "read", **refs})
+            intro_prefixes = ("VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB")
+            qa_need(not sym.startswith(intro_prefixes), f"Story progression defect: conditional branch {archivist_lbl} depends on story-critical intro variable {sym} without a Scout-controlled transition.", "intelligence")
             if sym.startswith(unsafe_prefixes) or refs["total_refs"] > 0:
                 story_warnings.append(f"Read condition references active/story symbol {sym} (refs={refs['total_refs']}: maps={refs['map_scripts']}, shared={refs['shared_scripts']}, c={refs['c_source']})")
         if op in CINEMA_OPS and p.get("label") == signal_lbl:
@@ -465,6 +467,9 @@ def verify_creative_package(result, *, profile_id, target, labels):
             vals = p.get("values") or {}
             if vals.get("script") == signal_lbl:
                 qa_need(signal_lbl in script_indices and script_indices[signal_lbl] < idx, f"Dependency order violation: {signal_lbl} not created before activation patch.", "verification")
+                if p.get("kind") == "coord_events":
+                    cvar = str(vals.get("var", ""))
+                    qa_need(not cvar.startswith(("VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB")), f"Story progression defect: cinematic coord_events trigger uses story-critical intro variable {cvar}.", "intelligence")
                 cinematic_activation.append({"via": "map.event_patch", "kind": p.get("kind"), "x": vals.get("x"), "y": vals.get("y")})
     qa_need(bool(cinematic_activation), f"Cinematic script {signal_lbl} has no activation path (expected coord_events trigger, bg_events sign, object_events, or explicit binding).", "intelligence")
 
@@ -535,7 +540,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.3",
+            "runner": "creative-autonomy-1.4",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -860,7 +865,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.8.5 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.8.6 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

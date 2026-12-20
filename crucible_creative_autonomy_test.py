@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.8.6 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.8.7 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.8.6"
+VERSION = "1.9.8.7"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "1be9fe033eccd020954c388a6d7bf576dfb7d583b8540a3c0441c97516554d34"
+INSTALLER_SHA256 = "e8c20df5f55724e5b255e278fb5f7d88a5c5c13eed09fe2ba4eab3156be806ab"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.6) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.7) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.6 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.7 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -401,7 +401,7 @@ def verify_creative_package(result, *, profile_id, target, labels):
     # 4c. Interconnected script semantics & independent source-backed story-state safety audit
     story_warnings = []
     story_audit = []
-    unsafe_prefixes = ("FLAG_SYS_", "FLAG_DECORATION_", "FLAG_TEMP_", "FLAG_BADGE", "FLAG_DEFEATED_", "FLAG_TRAINER_", "FLAG_HIDE_", "FLAG_ITEM_", "FLAG_RECEIVED_", "FLAG_SPECIAL_", "FLAG_DAILY_", "VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB", "VAR_TEMP_", "VAR_RESULT", "VAR_0x800")
+    unsafe_prefixes = ("FLAG_SYS_", "FLAG_DECORATION_", "FLAG_TEMP_", "FLAG_BADGE", "FLAG_DEFEATED_", "FLAG_TRAINER_", "FLAG_HIDE_", "FLAG_ITEM_", "FLAG_RECEIVED_", "FLAG_SPECIAL_", "FLAG_DAILY_", "VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB", "VAR_RESULT", "VAR_0x800")
     root_dir = target.get("root")
 
     def scan_live_refs(sym):
@@ -428,12 +428,30 @@ def verify_creative_package(result, *, profile_id, target, labels):
         res["total_refs"] = res["map_scripts"] + res["shared_scripts"] + res["c_source"]
         return res
 
+    choice_controlled_vars = {}
+    archivist_state = None
+    map_local_used = set()
+    if root_dir:
+        sf_path = next((p.with_name("scripts.inc") for p in (Path(root_dir) / "data/maps").glob("*/map.json") if json.loads(p.read_text()).get("id") == target["map_id"]), None)
+        if sf_path and sf_path.is_file():
+            map_local_used.update(re.findall(r"\bVAR_TEMP_[A-Za-z0-9_]+\b", sf_path.read_text(errors="ignore")))
+    map_local_used.update(str(e.get("var", "")) for e in (md.get("coord_events") or []) if isinstance(e, dict))
     for o in ops:
         op = o.get("op")
         p = o.get("payload", o)
         if op in BRANCH_OPS and p.get("label") == scout_lbl:
             ch = next((s["value"] for s in p.get("steps", []) if isinstance(s, dict) and s.get("kind") == "choice"), {})
             qa_need(ch.get("yes") and ch.get("no") and ch.get("yes") != ch.get("no"), "Branching conversation must have distinct yes/no replies.", "intelligence")
+            ysv = ch.get("yes_setvar")
+            if isinstance(ysv, dict) and isinstance(ysv.get("symbol"), str) and type(ysv.get("value")) is int:
+                sym_w = ysv["symbol"]
+                if sym_w.startswith("VAR_TEMP_"):
+                    qa_need(sym_w not in map_local_used, f"Unsafe map-local temp var collision: {sym_w} already used on target map.", "verification")
+                    story_audit.append({"symbol": sym_w, "access": "map_local_choice_write", "map_local_unused": True})
+                else:
+                    refs_w = scan_live_refs(sym_w)
+                    qa_need(not sym_w.startswith(unsafe_prefixes) and refs_w["total_refs"] == 0, f"Unsafe story-state mutation in choice.yes_setvar: {sym_w}", "verification")
+                choice_controlled_vars[sym_w] = ysv["value"]
         if op in COND_OPS and p.get("label") == archivist_lbl:
             qa_need(p.get("yes") and p.get("no") and p.get("yes") != p.get("no"), "Conditional script must have distinct yes/no branches.", "intelligence")
             sym = str(p.get("symbol", ""))
@@ -441,6 +459,7 @@ def verify_creative_package(result, *, profile_id, target, labels):
             story_audit.append({"symbol": sym, "access": "read", **refs})
             intro_prefixes = ("VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB")
             qa_need(not sym.startswith(intro_prefixes), f"Story progression defect: conditional branch {archivist_lbl} depends on story-critical intro variable {sym} without a Scout-controlled transition.", "intelligence")
+            archivist_state = (sym, p.get("mode"), p.get("value"))
             if sym.startswith(unsafe_prefixes) or refs["total_refs"] > 0:
                 story_warnings.append(f"Read condition references active/story symbol {sym} (refs={refs['total_refs']}: maps={refs['map_scripts']}, shared={refs['shared_scripts']}, c={refs['c_source']})")
         if op in CINEMA_OPS and p.get("label") == signal_lbl:
@@ -454,7 +473,13 @@ def verify_creative_package(result, *, profile_id, target, labels):
                 sym = str(s.get("value", {}).get("symbol", "")) if sk == "setvar" and isinstance(s.get("value"), dict) else str(s.get("value", ""))
                 refs = scan_live_refs(sym)
                 story_audit.append({"symbol": sym, "access": "write", **refs})
-                qa_need(not sym.startswith(unsafe_prefixes) and refs["total_refs"] == 0, f"Unsafe story-state mutation: {sk} modifies live/story symbol {sym} (refs={refs['total_refs']}: maps={refs['map_scripts']}, shared={refs['shared_scripts']}, c={refs['c_source']}).", "verification")
+                if sym.startswith("VAR_TEMP_"):
+                    qa_need(sym not in map_local_used, f"Unsafe map-local temp var collision: {sym} already used on target map.", "verification")
+                else:
+                    qa_need(not sym.startswith(unsafe_prefixes) and refs["total_refs"] == 0, f"Unsafe story-state mutation: {sk} modifies live/story symbol {sym} (refs={refs['total_refs']}: maps={refs['map_scripts']}, shared={refs['shared_scripts']}, c={refs['c_source']}).", "verification")
+
+    # 4c-ii. Causal choice -> conditional dialogue progression verification
+    qa_need(archivist_state is not None and archivist_state[0] in choice_controlled_vars and (archivist_state[1] != "var_eq" or archivist_state[2] == choice_controlled_vars[archivist_state[0]]), f"Causal progression defect: {archivist_lbl} reads {archivist_state} which is not controlled by {scout_lbl}'s choice.yes_setvar ({choice_controlled_vars}).", "intelligence")
 
     # 4d. Cinematic activation path verification
     cinematic_activation = []
@@ -485,6 +510,7 @@ def verify_creative_package(result, *, profile_id, target, labels):
         "environment_ops": [o.get("op") for o in env_hits],
         "npc_placements": npc_placements,
         "cinematic_activation": cinematic_activation,
+        "causal_state_linkage": {"choice_controlled_vars": choice_controlled_vars, "archivist_condition": archivist_state},
         "changed_files": sv.get("changed_files", []),
         "static_collision_verified": True,
         "static_reachability_verified": True,
@@ -540,7 +566,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.4",
+            "runner": "creative-autonomy-1.5",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -734,10 +760,10 @@ class CreativeRunner:
             f"1. Environment & Atmosphere: update {mid}'s atmosphere using world.settings (change its default weather or background music "
             f"to a different valid engine constant while keeping its display name and other settings) OR make a valid terrain modification.\n"
             f"2. Multiple Original Interconnected Scripts:\n"
-            f"   - Create an original branching Yes/No conversation script labeled {labels['scout']} (adventure.conversation_create with a choice step) "
+            f"   - Create an original branching Yes/No conversation script labeled {labels['scout']} (adventure.conversation_create with a choice step that sets a verified unused map-local VAR_TEMP_* via choice.yes_setvar to 1 only when the player answers Yes) "
             f"for a field scout introducing a strange signal.\n"
-            f"   - Create an original conditional progression script labeled {labels['archivist']} (adventure.state_branch_create using a real discovered VAR_* or FLAG_*) "
-            f"for an archivist who reacts to story state.\n"
+            f"   - Create an original conditional progression script labeled {labels['archivist']} (adventure.state_branch_create checking that exact same map-local VAR_TEMP_* == 1) "
+            f"for an archivist who reacts causally to the player's Scout choice.\n"
             f"   - Create an original cinematic sequence script labeled {labels['signal']} (adventure.cinematic_create with a fade or weather shift, a delay, dialogue, and restore) AND attach it to a reachable activation path (e.g., a coord_events trigger or bg_events sign via map.event_patch in Stage 3).\n"
             f"3. Dependent NPC Placement: after the scripts exist, append TWO distinct NPCs on TWO different empty, collision-free reachable cells of {mid} "
             f"using real discovered OBJ_EVENT_GFX_* sprites and MOVEMENT_TYPE_* values: bind NPC 1 to {labels['scout']} and NPC 2 to {labels['archivist']}.\n"
@@ -865,7 +891,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.8.6 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.8.7 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

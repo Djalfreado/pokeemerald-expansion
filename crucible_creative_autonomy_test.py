@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.8.7 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.8.8 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.8.7"
+VERSION = "1.9.8.8"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "e8c20df5f55724e5b255e278fb5f7d88a5c5c13eed09fe2ba4eab3156be806ab"
+INSTALLER_SHA256 = "fb0e7ee73c30e79771b6c033762427dfabb998de102b60b29bfe10d6413e69a5"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -38,7 +38,7 @@ GEN = "/genesis"
 HEX32 = re.compile(r"^[a-f0-9]{32}$")
 SECRET = re.compile(r"(?i)(api[_ -]?key|authorization|password|passwd|secret|credential|cookie|access[_ -]?token|refresh[_ -]?token|session[_ -]?token|private[_ -]?key|client[_ -]?secret|^token$|^headers$|^reasoning(?:_.*)?$|^thinking$|^analysis$|^scratchpad$)")
 SECRET_KEY = re.compile(r"(?i)(?:token|passcode|activation|authorization|credential|password|secret|cookie|api.?key|headers|reasoning_content)")
-SAFE_TOKEN_COUNTERS = {"prompt_tokens", "completion_tokens", "unknown_tokens", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cached_tokens", "stream_tokens"}
+SAFE_TOKEN_COUNTERS = {"prompt_tokens", "completion_tokens", "unknown_tokens", "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cached_tokens", "stream_tokens", "cinematic_activation"}
 ALLOWED_GET = {"/profiles/ready", "/profiles", EVO, "/command-history"}
 ALLOWED_ACTION = {"status", "chat_new", "chat_open", "plan", "cancel", "crucible_tasks", "crucible_retrieve", "crucible_repreview", "crucible_genesis", "prism", "synapse"}
 MAX_RESPONSE = 96 * 1024 * 1024
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.7) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.8) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.7 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.8 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -460,7 +460,10 @@ def verify_creative_package(result, *, profile_id, target, labels):
             intro_prefixes = ("VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB")
             qa_need(not sym.startswith(intro_prefixes), f"Story progression defect: conditional branch {archivist_lbl} depends on story-critical intro variable {sym} without a Scout-controlled transition.", "intelligence")
             archivist_state = (sym, p.get("mode"), p.get("value"))
-            if sym.startswith(unsafe_prefixes) or refs["total_refs"] > 0:
+            if sym.startswith("VAR_TEMP_"):
+                if sym in map_local_used:
+                    story_warnings.append(f"Read condition references already-used map-local symbol {sym} on {target['map_id']}")
+            elif sym.startswith(unsafe_prefixes) or refs["total_refs"] > 0:
                 story_warnings.append(f"Read condition references active/story symbol {sym} (refs={refs['total_refs']}: maps={refs['map_scripts']}, shared={refs['shared_scripts']}, c={refs['c_source']})")
         if op in CINEMA_OPS and p.get("label") == signal_lbl:
             kinds = [s.get("kind") for s in p.get("steps", []) if isinstance(s, dict)]
@@ -566,7 +569,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.5",
+            "runner": "creative-autonomy-1.6",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -891,7 +894,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.8.7 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.8.8 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

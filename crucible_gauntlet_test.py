@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.9.0 — 7-Tier Crucible Gauntlet Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.9.1 — 7-Tier Crucible Gauntlet Acceptance Runner (stdlib only).
 
 Stress-tests Porygon-Z across escalating ROM-development complexity without modifying
 any live ROM source files:
@@ -32,9 +32,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.9.0"
+VERSION = "1.9.9.1"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "ece6c11ecebb0b970c9286e1e3cdf784ea37597b1b352fb4e41e174df2e47358"
+INSTALLER_SHA256 = "7fa99fa755cc65d4f97e3be42c2adef3ff76d195710baced03179fc2b57a61ea"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -43,6 +43,7 @@ MEM = "/mnemosyne"
 GEN = "/genesis"
 CMD_PREVIEW = "/command-preview"
 RUNTIME_STATUS = "/porygon/runtime-status"
+HC_CLEAN = "/hypercache/authorize-clean"
 HEX32 = re.compile(r"^[a-f0-9]{32}$")
 SECRET = re.compile(r"(?i)(api[_ -]?key|authorization|password|passwd|secret|credential|cookie|access[_ -]?token|refresh[_ -]?token|session[_ -]?token|private[_ -]?key|client[_ -]?secret|^token$|^headers$|^reasoning(?:_.*)?$|^thinking$|^analysis$|^scratchpad$)")
 SECRET_KEY = re.compile(r"(?i)(?:token|passcode|activation|authorization|credential|password|secret|cookie|api.?key|headers|reasoning_content)")
@@ -117,13 +118,13 @@ class Client:
                 need(data.get("op") in ("status", "search"), "Forbidden memory operation.")
             elif path == GEN:
                 need(data.get("op") in ("read", "stage"), "Forbidden Genesis operation.")
-            elif path in (CMD_PREVIEW, RUNTIME_STATUS):
+            elif path in (CMD_PREVIEW, RUNTIME_STATUS, HC_CLEAN):
                 pass
             else:
                 raise Stop("POST endpoint is not allowlisted.")
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
         try:
-            payload = None if data is None else json.dumps(data).encode()
+            payload = None if data is None else (data.encode() if isinstance(data, str) else json.dumps(data).encode())
             conn.request("GET" if data is None else "POST", path, body=payload,
                          headers={"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/json", "Accept": "application/zip" if binary else "application/json"})
             res = conn.getresponse()
@@ -325,7 +326,7 @@ class GauntletRunner:
         self.last_staged = None  # (cid, tid, token, result)
         self.runtime_env = {}
         self.report = {
-            "runner": "crucible-gauntlet-1.0",
+            "runner": "crucible-gauntlet-1.1",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -627,6 +628,9 @@ class GauntletRunner:
             elif tier == 7:
                 # Explicit creator-authorized disposable build + mGBA libretro runtime test (/command-preview ONLY — never live apply!)
                 print("[running] Tier 7: Disposable Build + mGBA Runtime Verification", flush=True)
+                if self.args.allow_clean_build:
+                    self.c.call(HC_CLEAN, '{"confirm":true} ', timeout=15)
+                    print("[tiers] Tier 7: authorized one clean Hypercache rebuild (--allow-clean-build)", flush=True)
                 started = time.monotonic()
                 base_ops = list(self.last_staged[2]["command"]["operations"]) if self.last_staged else [
                     {"op": "world.settings", "payload": {"id": "MAP_LITTLEROOT_TOWN", "original": {}, "values": {"allow_running": True}}}
@@ -682,7 +686,7 @@ class GauntletRunner:
         except TestFailure as e:
             if self.report["tiers"] and self.report["tiers"][-1].get("status") == "observed":
                 self.report["tiers"][-1].update(status="failed", failure_category=e.category, reason=str(e))
-            else:
+            elif not (self.report["tiers"] and self.report["tiers"][-1].get("status") == "failed" and self.report["tiers"][-1].get("name", "").startswith(f"Tier {tier}")):
                 self.report["tiers"].append({"name": f"Tier {tier}", "status": "failed", "failure_category": e.category, "reason": str(e)})
             print(f"[failed:{e.category}] Tier {tier}: {e}", flush=True)
 
@@ -711,7 +715,8 @@ class GauntletRunner:
         if self.uncertain:
             return
         try:
-            self.idle()
+            s = self.status()
+            need(s.get("job", {}).get("status") != "running", "Job still running")
         except Exception:
             self.log("cleanup", name="configuration restore", status="not safe while worker busy")
             return
@@ -747,7 +752,7 @@ class GauntletRunner:
                     z.writestr(name, contents)
                 for name, raw in self.frames.items():
                     z.writestr(name, raw)
-                z.writestr("README.txt", "Monster Studio 1.9.9.0 — 7-Tier Crucible Gauntlet Results. Disposable staging/emulation only; zero live ROM modifications.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.9.1 — 7-Tier Crucible Gauntlet Results. Disposable staging/emulation only; zero live ROM modifications.\n")
         print(f"Results: {out}", flush=True)
 
 
@@ -765,6 +770,7 @@ def parse(argv=None):
     ap.add_argument("--task-seconds", type=int, default=300)
     ap.add_argument("--poll-interval", type=float, default=1.0)
     ap.add_argument("--allow-unknown-cost", action="store_true")
+    ap.add_argument("--allow-clean-build", action="store_true", help="Explicitly authorize one clean Hypercache rebuild for Tier 7 if existing workspace cannot be reused")
     ap.add_argument("--payloads", action="store_true")
     ap.add_argument("--output", help="New ZIP output path")
     a = ap.parse_args(argv)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.9.1 — 7-Tier Crucible Gauntlet Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.9.2 — 7-Tier Crucible Gauntlet Acceptance Runner (stdlib only).
 
 Stress-tests Porygon-Z across escalating ROM-development complexity without modifying
 any live ROM source files:
@@ -32,9 +32,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.9.1"
+VERSION = "1.9.9.2"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "7fa99fa755cc65d4f97e3be42c2adef3ff76d195710baced03179fc2b57a61ea"
+INSTALLER_SHA256 = "06269dbdc857b117909aaddff63a7f27d0d9ca777f66d2bf97cfbdc7d169e2b0"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -326,7 +326,7 @@ class GauntletRunner:
         self.last_staged = None  # (cid, tid, token, result)
         self.runtime_env = {}
         self.report = {
-            "runner": "crucible-gauntlet-1.1",
+            "runner": "crucible-gauntlet-1.2",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -505,9 +505,10 @@ class GauntletRunner:
                 prompt = (
                     f"Inspect MAP_LITTLEROOT_TOWN using scene() to find real existing script labels and executable sequence_anchors. "
                     f"Stage a disposable preview (never apply live) that performs Existing Cutscene Surgery on MAP_LITTLEROOT_TOWN: "
-                    f"use adventure.cinematic_sequence (name Mazora_G1_{rid}_Beats) to inject an animated beat sequence "
-                    f"(fade, pause, camera_pan or movement emote, dialogue <=30 chars/line, restore_weather/restore_music as needed) "
-                    f"before one exact executable anchor from scene_anchors, and include adventure.scene_rehearse to verify the modified scene."
+                    f"use adventure.cinematic_sequence with label set to an EXISTING label from scene().sequence_anchors, "
+                    f"anchor set to its exact executable instruction from scene().sequence_anchors, and name set to Mazora_G1_{rid}_Beats, "
+                    f"injecting an animated beat sequence (fade, pause, movement emote or sound, dialogue <=30 ASCII chars/line, and restore_weather/restore_music). "
+                    f"(If you include camera_pan, supply actor_positions.LOCALID_PLAYER on a clear walkable cell; otherwise use fade/pause/sound/movement/dialogue.)"
                 )
                 row, r = self.plan(cid, "Tier 1: Existing Cutscene Surgery", prompt)
                 row["verification"] = verify_tier_ops(1, r, profile_id=self.c.profile, expected_ops=("adventure.cinematic_sequence",), min_ops=1)
@@ -553,13 +554,16 @@ class GauntletRunner:
             elif tier == 4:
                 cid = self.new_chat()
                 mname = f"Hamlet {rid[:4]}"
+                iname = f"Cabin {rid[:4]}"
                 npc_lbl = f"Mazora_G4_{rid}_Greeter"
                 prompt = (
-                    f"Inspect MAP_LITTLEROOT_TOWN and {interior} via terrain() and map(). Note terrain.default_fill, terrain.sample_warps, and stamp door_offsets! "
+                    f"Inspect MAP_LITTLEROOT_TOWN and {interior} via terrain() and map(). Note default_fill, sample_warps, and stamp door_offsets! "
                     f"Stage a disposable preview (never apply live) with dependent Architect stages: "
-                    f"Stage 1: Generate a new 20x18 Emerald map named '{mname}' from template MAP_LITTLEROOT_TOWN via map.generate with at least one building stamp that has door_offsets (such as builtin:house-west or builtin:house-east); "
-                    f"Stage 2: Link that stamped building's exact door tile (stamp.x+dx, stamp.y+dy, with adjacent clear approach tile one cell south) reciprocally to an existing warp tile on {interior} via map.link_doors (using sample_map MAP_LITTLEROOT_TOWN + matching sample_warp for the exterior, and sample_map {interior} + an unoccupied interior warp tile or valid approach); "
-                    f"Stage 3: Create an original dialogue script {npc_lbl} on the new generated map and place an NPC referencing {npc_lbl} on an empty clear cell of the new generated map."
+                    f"Stage 1: Generate TWO brand-new maps via map.generate: "
+                    f"(a) a 20x18 exterior map named '{mname}' from template MAP_LITTLEROOT_TOWN with a stamped building that has door_offsets (e.g. builtin:house-west); "
+                    f"(b) a 10x8 interior map named '{iname}' from template {interior} using {interior}'s default_fill and a 1x1 rectangle placing {interior}'s sample_warps[0].word doormat tile at (5,7) with clear approach at (5,6). "
+                    f"Stage 2 (depends on Stage 1): Reciprocally link the exterior stamped house door (stamp.x+dx, stamp.y+dy, approach one tile south) on MAP_MAZORA_HAMLET_{rid[:4].upper()} to the fresh interior doormat (5,7, approach 5,6) on MAP_MAZORA_CABIN_{rid[:4].upper()} via map.link_doors (sample_map MAP_LITTLEROOT_TOWN + matching sample_warp for a; sample_map {interior} + sample_warp 0 for b). "
+                    f"Stage 3 (depends on Stage 2): Create an original dialogue script {npc_lbl} on MAP_MAZORA_CABIN_{rid[:4].upper()} and place an NPC referencing {npc_lbl} on an empty clear cell inside the new cabin."
                 )
                 row, r = self.plan(cid, "Tier 4: Door-Linked Exterior + Interior", prompt)
                 row["verification"] = verify_tier_ops(4, r, profile_id=self.c.profile, expected_ops=("map.generate", "map.link_doors", "map.event_patch"), min_ops=4, map_id_prefix="MAP_MAZORA_HAMLET_")
@@ -656,9 +660,14 @@ class GauntletRunner:
                 qa_need(prev.get("runtime_test") is True, "Disposable runtime test was not queued by /command-preview.")
                 tok = prev["token"]
                 final_job = None
-                while time.monotonic() - started < 600:
+                last_log = 0.0
+                while time.monotonic() - started < 1500:
                     st = self.c.call(RUNTIME_STATUS, {}, timeout=15)
                     job = st.get("test") or {}
+                    elapsed = time.monotonic() - started
+                    if elapsed - last_log >= 15.0:
+                        last_log = elapsed
+                        print(f"[tier 7] {elapsed:5.0f}s — status={job.get('status')} phase={job.get('phase')}", flush=True)
                     if job.get("token") == tok and job.get("status") != "running":
                         final_job = job
                         break
@@ -752,7 +761,7 @@ class GauntletRunner:
                     z.writestr(name, contents)
                 for name, raw in self.frames.items():
                     z.writestr(name, raw)
-                z.writestr("README.txt", "Monster Studio 1.9.9.1 — 7-Tier Crucible Gauntlet Results. Disposable staging/emulation only; zero live ROM modifications.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.9.2 — 7-Tier Crucible Gauntlet Results. Disposable staging/emulation only; zero live ROM modifications.\n")
         print(f"Results: {out}", flush=True)
 
 

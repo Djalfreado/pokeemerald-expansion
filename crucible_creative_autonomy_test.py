@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.9.1 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.9.2 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.9.1"
+VERSION = "1.9.9.2"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "7fa99fa755cc65d4f97e3be42c2adef3ff76d195710baced03179fc2b57a61ea"
+INSTALLER_SHA256 = "06269dbdc857b117909aaddff63a7f27d0d9ca777f66d2bf97cfbdc7d169e2b0"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.9.1) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.9.2) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.9.1 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.9.2 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -569,7 +569,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.11",
+            "runner": "creative-autonomy-1.12",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -900,7 +900,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.9.1 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.9.2 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

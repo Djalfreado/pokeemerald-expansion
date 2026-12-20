@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.8.3 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.8.4 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.8.3"
+VERSION = "1.9.8.4"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "e074502b8b227731194142a81c3e4cfbaae2e73652d49fff500964dfb314d448"
+INSTALLER_SHA256 = "c3440d48a08d0767f76fb2c7f342b9510c68dc53211dd853edce25562fe88346"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.3) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.4) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.3 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.4 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -278,7 +278,7 @@ def select_target_map(root):
         w, h = lay.get("width"), lay.get("height")
         bp = root / lay.get("blockdata_filepath", "")
         if type(w) is int and type(h) is int and bp.is_file() and bp.stat().st_size == 2 * w * h:
-            return {"map_id": mid, "map_doc": md, "layout": lay, "blockdata_path": bp}
+            return {"map_id": mid, "map_doc": md, "layout": lay, "blockdata_path": bp, "root": root}
     raise Stop("No qualifying editable map with verifiable layout found.")
 
 
@@ -398,9 +398,36 @@ def verify_creative_package(result, *, profile_id, target, labels):
         approachable = any((nx + dx, ny + dy) in visited for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
         qa_need(approachable, f"NPC at ({nx},{ny}) is not orthogonally reachable on static collision grid.", "verification")
 
-    # 4c. Interconnected script semantics & safe flag/var audit
+    # 4c. Interconnected script semantics & independent source-backed story-state safety audit
     story_warnings = []
-    unsafe_prefixes = ("FLAG_SYS_", "FLAG_BADGE", "FLAG_DEFEATED_", "VAR_LITTLEROOT_INTRO", "VAR_BIRCH_LAB")
+    story_audit = []
+    unsafe_prefixes = ("FLAG_SYS_", "FLAG_BADGE", "FLAG_DEFEATED_", "VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB")
+    root_dir = target.get("root")
+
+    def scan_live_refs(sym):
+        res = {"map_scripts": 0, "shared_scripts": 0, "c_source": 0, "total_refs": 0}
+        if not root_dir or not sym or not isinstance(sym, str):
+            return res
+        pat = re.compile(r"\b" + re.escape(sym) + r"\b")
+        base = Path(root_dir)
+        def scan_glob(sub, pattern, bucket):
+            d = base / sub
+            if not d.is_dir() or d.is_symlink():
+                return
+            for fp in d.glob(pattern):
+                if fp.is_file() and not fp.is_symlink() and fp.stat().st_size <= 2 * 1024 * 1024:
+                    try:
+                        res[bucket] += len(pat.findall(fp.read_text(errors="ignore")))
+                    except OSError:
+                        pass
+        scan_glob("data/maps", "*/scripts.inc", "map_scripts")
+        scan_glob("data/scripts", "**/*.inc", "shared_scripts")
+        scan_glob("data/event_scripts", "**/*.inc", "shared_scripts")
+        scan_glob("src", "**/*.c", "c_source")
+        scan_glob("src", "**/*.h", "c_source")
+        res["total_refs"] = res["map_scripts"] + res["shared_scripts"] + res["c_source"]
+        return res
+
     for o in ops:
         op = o.get("op")
         p = o.get("payload", o)
@@ -410,16 +437,22 @@ def verify_creative_package(result, *, profile_id, target, labels):
         if op in COND_OPS and p.get("label") == archivist_lbl:
             qa_need(p.get("yes") and p.get("no") and p.get("yes") != p.get("no"), "Conditional script must have distinct yes/no branches.", "intelligence")
             sym = str(p.get("symbol", ""))
-            if sym.startswith(unsafe_prefixes):
-                story_warnings.append(f"Condition references story-critical/system symbol: {sym}")
+            refs = scan_live_refs(sym)
+            story_audit.append({"symbol": sym, "access": "read", **refs})
+            if sym.startswith(unsafe_prefixes) or refs["total_refs"] > 0:
+                story_warnings.append(f"Read condition references active/story symbol {sym} (refs={refs['total_refs']}: maps={refs['map_scripts']}, shared={refs['shared_scripts']}, c={refs['c_source']})")
         if op in CINEMA_OPS and p.get("label") == signal_lbl:
             kinds = [s.get("kind") for s in p.get("steps", []) if isinstance(s, dict)]
             qa_need(any(k in ("fade", "weather", "music") for k in kinds) and "message" in kinds, "Cinematic script missing visual/audio effect or dialogue.", "intelligence")
         for s in (p.get("steps") or []):
-            if isinstance(s, dict) and s.get("kind") in ("setflag", "clearflag"):
-                fv = str(s.get("value", ""))
-                if fv.startswith(unsafe_prefixes):
-                    story_warnings.append(f"Script mutates story-critical/system flag: {fv}")
+            if not isinstance(s, dict):
+                continue
+            sk = s.get("kind")
+            if sk in ("setflag", "clearflag", "setvar"):
+                sym = str(s.get("value", {}).get("symbol", "")) if sk == "setvar" and isinstance(s.get("value"), dict) else str(s.get("value", ""))
+                refs = scan_live_refs(sym)
+                story_audit.append({"symbol": sym, "access": "write", **refs})
+                qa_need(not sym.startswith(unsafe_prefixes) and refs["total_refs"] == 0, f"Unsafe story-state mutation: {sk} modifies live/story symbol {sym} (refs={refs['total_refs']}: maps={refs['map_scripts']}, shared={refs['shared_scripts']}, c={refs['c_source']}).", "verification")
 
     # 5. Architect dependency plan
     order = result.get("architect_coordination", {}).get("order", [])
@@ -436,6 +469,7 @@ def verify_creative_package(result, *, profile_id, target, labels):
         "static_collision_verified": True,
         "static_reachability_verified": True,
         "story_safety_warnings": story_warnings,
+        "story_state_audit": {"symbols": story_audit, "scope": ["data/maps/*/scripts.inc", "data/scripts/**/*.inc", "data/event_scripts/**/*.inc", "src/**/*.c", "src/**/*.h"], "limitations": "Static token scan only; excludes dynamic C arithmetic/pointer offsets, macro-concatenated symbols, and unparsed asm."},
         "gameplay_verified": False,
     }
 
@@ -486,7 +520,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.1",
+            "runner": "creative-autonomy-1.2",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -811,7 +845,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.8.3 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.8.4 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

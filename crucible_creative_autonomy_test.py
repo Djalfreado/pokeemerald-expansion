@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.8.4 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.8.5 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.8.4"
+VERSION = "1.9.8.5"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "c3440d48a08d0767f76fb2c7f342b9510c68dc53211dd853edce25562fe88346"
+INSTALLER_SHA256 = "a875bfb8ceece7a7354619ce0739ddff20c44ccacfd76a25c51b8d4658dff90e"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.4) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.5) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.4 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.5 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -401,7 +401,7 @@ def verify_creative_package(result, *, profile_id, target, labels):
     # 4c. Interconnected script semantics & independent source-backed story-state safety audit
     story_warnings = []
     story_audit = []
-    unsafe_prefixes = ("FLAG_SYS_", "FLAG_BADGE", "FLAG_DEFEATED_", "VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB")
+    unsafe_prefixes = ("FLAG_SYS_", "FLAG_DECORATION_", "FLAG_TEMP_", "FLAG_BADGE", "FLAG_DEFEATED_", "FLAG_TRAINER_", "FLAG_HIDE_", "FLAG_ITEM_", "FLAG_RECEIVED_", "FLAG_SPECIAL_", "FLAG_DAILY_", "VAR_LITTLEROOT_INTRO", "VAR_LITTLEROOT_TOWN_STATE", "VAR_BIRCH_LAB", "VAR_TEMP_", "VAR_RESULT", "VAR_0x800")
     root_dir = target.get("root")
 
     def scan_live_refs(sym):
@@ -454,6 +454,20 @@ def verify_creative_package(result, *, profile_id, target, labels):
                 story_audit.append({"symbol": sym, "access": "write", **refs})
                 qa_need(not sym.startswith(unsafe_prefixes) and refs["total_refs"] == 0, f"Unsafe story-state mutation: {sk} modifies live/story symbol {sym} (refs={refs['total_refs']}: maps={refs['map_scripts']}, shared={refs['shared_scripts']}, c={refs['c_source']}).", "verification")
 
+    # 4d. Cinematic activation path verification
+    cinematic_activation = []
+    for idx, o in enumerate(ops):
+        op = o.get("op")
+        p = o.get("payload", o)
+        if op in CINEMA_OPS and p.get("label") == signal_lbl and isinstance(p.get("binding"), dict):
+            cinematic_activation.append({"via": "binding", "kind": p["binding"].get("kind"), "index": p["binding"].get("index")})
+        elif op == "map.event_patch":
+            vals = p.get("values") or {}
+            if vals.get("script") == signal_lbl:
+                qa_need(signal_lbl in script_indices and script_indices[signal_lbl] < idx, f"Dependency order violation: {signal_lbl} not created before activation patch.", "verification")
+                cinematic_activation.append({"via": "map.event_patch", "kind": p.get("kind"), "x": vals.get("x"), "y": vals.get("y")})
+    qa_need(bool(cinematic_activation), f"Cinematic script {signal_lbl} has no activation path (expected coord_events trigger, bg_events sign, object_events, or explicit binding).", "intelligence")
+
     # 5. Architect dependency plan
     order = result.get("architect_coordination", {}).get("order", [])
     obj_status = result.get("objective_status", [])
@@ -465,6 +479,7 @@ def verify_creative_package(result, *, profile_id, target, labels):
         "architect_order": order,
         "environment_ops": [o.get("op") for o in env_hits],
         "npc_placements": npc_placements,
+        "cinematic_activation": cinematic_activation,
         "changed_files": sv.get("changed_files", []),
         "static_collision_verified": True,
         "static_reachability_verified": True,
@@ -520,7 +535,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.2",
+            "runner": "creative-autonomy-1.3",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -718,7 +733,7 @@ class CreativeRunner:
             f"for a field scout introducing a strange signal.\n"
             f"   - Create an original conditional progression script labeled {labels['archivist']} (adventure.state_branch_create using a real discovered VAR_* or FLAG_*) "
             f"for an archivist who reacts to story state.\n"
-            f"   - Create an original cinematic sequence script labeled {labels['signal']} (adventure.cinematic_create with a fade or weather shift, a delay, dialogue, and restore).\n"
+            f"   - Create an original cinematic sequence script labeled {labels['signal']} (adventure.cinematic_create with a fade or weather shift, a delay, dialogue, and restore) AND attach it to a reachable activation path (e.g., a coord_events trigger or bg_events sign via map.event_patch in Stage 3).\n"
             f"3. Dependent NPC Placement: after the scripts exist, append TWO distinct NPCs on TWO different empty, collision-free reachable cells of {mid} "
             f"using real discovered OBJ_EVENT_GFX_* sprites and MOVEMENT_TYPE_* values: bind NPC 1 to {labels['scout']} and NPC 2 to {labels['archivist']}.\n"
             f"Keep every GBA dialogue/choice line <= 30 printable ASCII characters (max 2 lines per step), and avoid mutating story-critical intro variables or system flags. Stage and semantically verify the complete creative package as a disposable preview only. Never apply live changes."
@@ -845,7 +860,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.8.4 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.8.5 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

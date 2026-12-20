@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.8.9 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.8.10 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.8.9"
+VERSION = "1.9.8.10"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "5c915f69a353e0c8fa983a8fc78c9409b8466fbe8404030c4c99c86610617c92"
+INSTALLER_SHA256 = "ba377d70d153be3fc0f5eeed646afa90c19175753bd453eb0405444fdef445e7"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.9) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.10) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.9 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.10 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -569,7 +569,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.7",
+            "runner": "creative-autonomy-1.8",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -826,11 +826,17 @@ class CreativeRunner:
                 f"and change only {labels['signal']}'s delay step (or add a short delay of 45 frames) while preserving all other operations. "
                 f"Stage and semantically verify a disposable preview only. Never apply live changes."
             )
-            parent_ref = {"conversation_id": cid, "turn_id": row["turn_id"], "revision_token": token}
+            parent_ref = {"conversation_id": cid, "turn_id": row["turn_id"], "revision_token": token, "share_revision": True}
             try:
                 rev_row, rev_r = self.plan(cid, "Creative Autonomy: Same-Thread Revision Preservation", rev_prompt, stage=True, parent=parent_ref)
+                orig_ops = r["command"]["operations"]
                 rev_ops = rev_r.get("command", {}).get("operations") or []
-                qa_need(semantic_ok(rev_r.get("static_verification")) and len(rev_ops) >= len(r["command"]["operations"]), "Revision dropped existing creative operations or failed semantic verification.")
+                qa_need(semantic_ok(rev_r.get("static_verification")) and len(rev_ops) == len(orig_ops), "Revision dropped or altered operation count or failed semantic verification.")
+                sig_op = next((o for o in rev_ops if o.get("op") == "adventure.cinematic_create" and o.get("payload", {}).get("label") == labels["signal"]), None)
+                qa_need(sig_op is not None and any(isinstance(s, dict) and s.get("kind") == "delay" and s.get("value") == 45 for s in sig_op["payload"].get("steps", [])), "Revised cinematic did not contain requested 45-frame delay step.", "intelligence")
+                untouched_ok = all(a == b for a, b in zip(orig_ops, rev_ops) if not (a.get("op") == "adventure.cinematic_create" and a.get("payload", {}).get("label") == labels["signal"]))
+                qa_need(untouched_ok, "Revision unexpectedly modified unrelated creative operations.", "verification")
+                rev_row["revision_verification"] = {"preserved_unrelated_ops": True, "operation_count": len(rev_ops), "signal_delay_45": True}
                 rev_row["status"] = "pass"
             except TestFailure as e:
                 self.report["tests"][-1].update(status="failed", failure_category=e.category, reason=str(e))
@@ -894,7 +900,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.8.9 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.8.10 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

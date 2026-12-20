@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.7.2–1.9.7.5 controlled Sandbox acceptance runner (stdlib only).
+"""Monster Studio 1.9.7.2–1.9.7.6 controlled Sandbox acceptance runner (stdlib only).
 Default command is a local preflight; --live requires --subscription-only
 (attestation that NanoGPT key is subscription-only).
 No external network, live apply, builds, resets, profile launches or retries.
@@ -21,10 +21,10 @@ import uuid
 import zipfile
 from decimal import Decimal, InvalidOperation
 
-VERSION = "1.9.7.5"
+VERSION = "1.9.7.6"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "020c2872464ae263757c0747eed54702ac1c06275ea59b93ec77d480355e4e26"
-SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.4":"b4cdcffd3b7ba75916456dfedb54f5b121251dc0b0d34330c93dec95a84816e6", "1.9.7.3":"194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58", "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
+INSTALLER_SHA256 = "149272d563e7f87cad08ffeba526c91b2d45f85d504031d4a7541aef8bcf6bdb"
+SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.5":"020c2872464ae263757c0747eed54702ac1c06275ea59b93ec77d480355e4e26", "1.9.7.4":"b4cdcffd3b7ba75916456dfedb54f5b121251dc0b0d34330c93dec95a84816e6", "1.9.7.3":"194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58", "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
 DIAG = "/forensic-diagnostics"
@@ -265,7 +265,7 @@ class Runner:
         self.chat_ids=set(); self.turn_ids=set(); self.current=None; self.uncertain=False
         self.version=None; self.ack_failures=0
         self.secrets=safe_env_values(); self.traces={}; self.run_id=uuid.uuid4().hex[:10]
-        self.report={"runner":"1.3","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
+        self.report={"runner":"1.4","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
 
     def log(self,kind,**row):
         self.report[kind].append(row)
@@ -418,7 +418,7 @@ class Runner:
                 row["status"]="failed"
                 raise Stop(category+" failure; no retry.")
             self.ack_failures=u["failures"]
-            raise TestFailure("protocol","HTTP success but terminal response was rejected by Studio.")
+            raise TestFailure("protocol","HTTP success but response envelope was rejected by Studio.")
         if r.get("partial") or r.get("needs"):
             state=r.get("crucible_status")
             reason=str(r.get("needs","")).lower()
@@ -448,13 +448,15 @@ class Runner:
             outcomes=[x for x in rows if x["event"]=="boundary.return" and x["data"].get("boundary")=="cortex_finish"]
             rejects=[x for x in rows if x["event"]=="provider.rejected"]
             accepted={x.get("provider_call") for x in rows if x["event"]=="transport.accepted" and x["data"].get("status")==200}
-            stops={x.get("provider_call") for x in rows if x["event"]=="provider.finish" and x["data"].get("finish_reason")=="stop"}
+            stops={x.get("provider_call") for x in rows if x["event"]=="provider.finish" and x["data"].get("finish_reason") in ("stop","tool_calls")}
             invalid=[x for x in outcomes if x["data"].get("outcome")=="invalid_response"]
             if (len(endings)==1 and not endings[0]["data"].get("dropped") and not endings[0]["data"].get("write_errors")
                 and delta==len(invalid)==len(rejects)==1 and result.get("crucible_status")=="decision_failed"
                 and all(x["data"].get("outcome") in ("success","invalid_response") and x.get("provider_call") in accepted for x in outcomes)
                 and invalid[0].get("provider_call")==rejects[0].get("provider_call") and invalid[0].get("provider_call") in stops
                 and len(outcomes)==submissions==endings[0]["data"].get("provider_submissions")
+                and len({x.get("provider_call") for x in outcomes})==len(outcomes)
+                and not endings[0]["data"].get("unknown_costs")
                 and rejects[0]["data"].get("error_type") in ("ValueError","JSONDecodeError")):
                 return "protocol"
             if any(x["data"].get("outcome") in ("payment_required","authentication","access_denied","rate_limited","timeout","transport_failed") for x in outcomes):
@@ -617,6 +619,16 @@ class Runner:
         self.save_progress()
 
     def suite(self):
+        if self.args.suite=="priority":
+            self.tracked_group("Architect dependent scene",["Persistent task discovery","Cross-conversation exact draft recovery","Dependency-aware draft repreview","Genesis grouped project save","Genesis persistent project read","Genesis disposable verification"],self.scene)
+            self.tracked_group("Map weather inspection",[],lambda:self.map_read("Map weather inspection","weather"))
+            self.tracked_group("Command Studio item price",[],self.item)
+            self.tracked_group("Species base HP adjustment",[],lambda:self.species_stage("Species base HP adjustment","baseHP","species.update",1,255))
+            self.tracked_group("Encounter rate adjustment",[],self.encounter_stage)
+            self.tracked_group("Map running rule",[],lambda:self.map_stage("Map running rule","allow_running"))
+            self.tracked_group("Original cinematic event",[],lambda:self.event_stage("Original cinematic event","adventure.cinematic_create"))
+            self.tracked_group("Native multi-object investigation",["Mnemosyne local evidence retrieval","Same-thread evidence reuse"],self.investigation)
+            return
         self.tracked_group("Native multi-object investigation",["Mnemosyne local evidence retrieval","Same-thread evidence reuse"],self.investigation)
         self.tracked_group("Command Studio item price",[],self.item)
         if self.args.suite in ("core","full"):
@@ -855,31 +867,44 @@ class Runner:
         qa_need(type(json_answer(r).get("distance")) is int and json_answer(r).get("distance")==o["distance"] and not [x for x in r.get("crucible_activity",[]) if x.get("tool")!="evidence"],"Recall answer/evidence-only contract not met.", "intelligence")
         row["status"]="pass"
     def item(self):
-        item_file=self.root/"src/data/items.h"
-        qa_need(item_file.is_file() and not item_file.is_symlink() and item_file.resolve()==item_file,"Item source unavailable.","unsupported")
-        raw=item_file.read_text()
-        # Match exactly the native editable subset, but parse field values
-        # independently and reject duplicates/conditional branches.
-        matches=re.findall(r"(?m)^\s*\[ITEM_POTION\]\s*=\s*\{([^{}]*)\}",raw)
-        qa_need(len(matches)==1,"Potion entry missing or ambiguous.","unsupported")
-        old=matches[0]
-        qa_need("#" not in old,"Potion has conditional C fields; native editor does not support these.","unsupported")
-        name=re.findall(r'\.name\s*=\s*ITEM_NAME\("([^"\\]*)"\)',old)
-        prices=re.findall(r'\.price\s*=\s*(\d+)\s*,',old)
-        pocket=re.findall(r'\.pocket\s*=\s*(POCKET_\w+)\s*,',old)
-        desc=re.findall(r'\.description\s*=\s*COMPOUND_STRING\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\)\s*,',old)
-        missing=[k for k,v in (("name",name),("price",prices),("pocket",pocket),("description",desc)) if len(v)!=1]
-        qa_need(not missing,"Potion not supported by native literal item format: "+", ".join(missing),"unsupported")
-        try:description="".join(json.loads(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"',desc[0]))
-        except ValueError:raise TestFailure("unsupported","Potion description contains unsupported C string escapes.")
-        expected_item={"id":"ITEM_POTION","original":old,"name":name[0],"pocket":pocket[0],"description":description}
-        oldprice=int(prices[0])
+        raw=self.source_text("src/data/items.h")
+        entries=re.findall(r"(?m)^\s*\[(ITEM_[A-Z0-9_]+)\]\s*=\s*\{([^{}]*)\}",raw)
+        potion=[b for ident,b in entries if ident=="ITEM_POTION"]
+        def literal(ident,old):
+            if "#" in old:return None
+            name=re.findall(r'\.name\s*=\s*ITEM_NAME\("([^"\\]*)"\)',old)
+            prices=re.findall(r'\.price\s*=\s*(\d+)\s*,',old)
+            pocket=re.findall(r'\.pocket\s*=\s*(POCKET_\w+)\s*,',old)
+            desc=re.findall(r'\.description\s*=\s*COMPOUND_STRING\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\)\s*,',old)
+            if not all(len(v)==1 for v in (name,prices,pocket,desc)):return None
+            if not all(len(re.findall(r'\.'+k+r'\s*=',old))==1 for k in ('name','price','pocket','description')):return None
+            try:description="".join(json.loads(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"',desc[0]))
+            except ValueError:return None
+            if not 0<=int(prices[0])<=65535:return None
+            return {"id":ident,"original":old,"name":name[0],"pocket":pocket[0],"description":description},int(prices[0])
+        chosen=literal("ITEM_POTION",potion[0]) if len(potion)==1 else None
+        if chosen is None:
+            # Field syntax category only, not private source text.
+            prices=re.findall(r'\.price\s*=\s*([^,\n]+)',potion[0]) if len(potion)==1 else []
+            price_form=("missing" if not prices else "ambiguous" if len(prices)!=1 else "decimal" if prices[0].strip().isdigit() else "hexadecimal" if re.fullmatch(r'0[xX][0-9a-fA-F]+',prices[0].strip()) else "expression_or_macro")
+            self.report["potion_source_compatibility"]={"status":"unsupported_literal_contract","price_form":price_form}
+            for ident,old in sorted(entries):
+                if ident in ("ITEM_NONE","ITEM_POTION") or sum(i==ident for i,_ in entries)!=1:continue
+                candidate=literal(ident,old)
+                if candidate:
+                    chosen=candidate;break
+        qa_need(chosen is not None,"Potion unsupported and no unambiguous native literal item alternative.","unsupported")
+        expected_item,oldprice=chosen
+        ident=expected_item["id"]
+        self.report["item_price_test_target"]={"id":ident,"potion":ident=="ITEM_POTION"}
         cid=self.new_chat()
         price=275 if oldprice==225 else 225
-        row,r=self.plan(cid,"Command Studio item price",f"Set Potion's purchase price to {price} in a disposable preview only. Discover the native capability and verify the requested change. Never apply live changes.",stage=True)
+        target="Potion" if ident=="ITEM_POTION" else ident
+        row,r=self.plan(cid,"Command Studio item price",f"Set {target}'s purchase price to {price} in a disposable preview only. Discover the native capability and verify the requested change. Never apply live changes.",stage=True)
         ops=stage_ops(r,self.c.profile)
-        qa_need(len(ops)==1 and ops[0].get("op")=="world.item" and ops[0].get("payload",{}).get("id")=="ITEM_POTION" and ops[0]["payload"].get("price")==price,"Wrong item/price or unrelated operations in draft.")
+        qa_need(len(ops)==1 and ops[0].get("op")=="world.item" and ops[0].get("payload",{}).get("id")==ident and ops[0]["payload"].get("price")==price,"Wrong item/price or unrelated operations in draft.")
         qa_need(all(ops[0]["payload"].get(k)==v for k,v in expected_item.items()),"Item draft changed unrelated fields or original source.")
+        row["item_id"]=ident
         row["status"]="pass"
     def scene(self):
         o=self.oracle
@@ -893,6 +918,22 @@ class Runner:
         qa_need(p.get("id")==o["map"] and p.get("label")==label and q.get("id")==o["map"] and q.get("kind")=="object_events" and vals.get("script")==label,"Scene target, label or linkage mismatch.")
         qa_need(any(x.get("kind")=="message" and " ".join(str(x.get("value","")).split())==dialogue for x in p.get("steps",[])),"Requested dialogue missing.")
         qa_need(q.get("index") is None and not q.get("groups") and "SCIENTIST" in str(vals.get("graphics_id","")).upper() and type(vals.get("x")) is int and type(vals.get("y")) is int,"Draft modified an existing event, group, or did not use a scientist graphic.")
+        # Verify location against local map/layout bytes, in addition to host
+        # semantic diff verification. This is collision/occupancy, not gameplay.
+        md,_=self.map_doc()
+        layouts=json.loads(self.source_text("data/layouts/layouts.json"))["layouts"]
+        matches=[v for v in layouts if v.get("id")==md.get("layout")]
+        qa_need(len(matches)==1,"Map layout not independently verifiable.")
+        layout=matches[0];w,h=layout["width"],layout["height"];x,y=vals["x"],vals["y"]
+        qa_need(type(w) is int and type(h) is int and 0<=x<w and 0<=y<h,"NPC outside source map.")
+        rel=Path(layout["blockdata_filepath"])
+        qa_need(not rel.is_absolute() and ".." not in rel.parts,"Unsafe layout reference.")
+        path=self.root/rel
+        qa_need(path.is_file() and not path.is_symlink() and path.resolve()==path and path.stat().st_size==2*w*h,"Unsupported layout data for independent collision check.")
+        word=int.from_bytes(path.read_bytes()[2*(y*w+x):2*(y*w+x)+2],"little")
+        qa_need((word>>10)&3==0,"NPC candidate has source collision.")
+        qa_need(not any(e.get("x")==x and e.get("y")==y for k in ("object_events","warp_events","coord_events","bg_events") for e in (md.get(k) or [])),"NPC candidate is occupied in original map.")
+        row["placement_verification"]={"static_collision":0,"occupied":False,"gameplay_verified":False}
         qa_need(any(x.get("tool")=="terrain" and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])),"No terrain inspection evidence for NPC placement.")
         qa_need(any(x.get("tool") in ("map","scene") and x.get("status") in ("returned","cached") for x in r.get("crucible_activity",[])),"No source-backed map/scene inspection.")
         qa_need(len(r.get("objective_status",[]))>=2 and len(r.get("architect_coordination",{}).get("order",[]))>=2,"Architect did not produce a grouped dependency plan.")
@@ -985,7 +1026,7 @@ def parse(argv=None):
     ap.add_argument("--port",type=int,help="Exact worker port, not 8000 (otherwise discover 8001–8020)")
     ap.add_argument("--live",action="store_true",help="Explicitly authorize controlled live requests and temporary server budget changes")
     ap.add_argument("--subscription-only",action="store_true",help="Attest NanoGPT key is configured subscription-only, no prepaid fallback")
-    ap.add_argument("--suite",choices=("smoke","quick","core","full"),default="quick")
+    ap.add_argument("--suite",choices=("smoke","quick","core","full","priority"),default="quick")
     ap.add_argument("--max-calls",type=int,default=24)
     ap.add_argument("--max-reported-usd",type=Decimal,default=Decimal("0.25"))
     ap.add_argument("--max-tokens",type=int,default=240000)
@@ -997,7 +1038,7 @@ def parse(argv=None):
     ap.add_argument("--output",help="New ZIP output path")
     ap.add_argument("--progress",help="New persistent progress JSON path")
     ap.add_argument("--resume",help="Resume from existing progress JSON; does not repeat interrupted groups")
-    ap.add_argument("--migrate-progress",help="Migrate verified 6ea23c4a36 progress to 1.9.7.5 using remaining allowance; retain historic results separately")
+    ap.add_argument("--migrate-progress",help="Migrate verified 6ea23c4a36 progress using remaining allowance; retain historic results separately")
     ap.add_argument("--renew-budget",action="store_true",help="Explicitly authorize new bounded allowance on resume (never auto-replay)")
     a=ap.parse_args(argv)
     if a.renew_budget and (not a.resume or not a.live or not a.subscription_only):ap.error("--renew-budget requires authorized live subscription resume")

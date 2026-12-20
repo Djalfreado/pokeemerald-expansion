@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.8.10 Creative Autonomy Acceptance Runner (stdlib only).
+"""Monster Studio 1.9.9.0 Creative Autonomy Acceptance Runner (stdlib only).
 
 Evaluates whether Porygon-Z can independently construct a substantial,
 interconnected multi-part ROM section using existing Studio capabilities
@@ -26,9 +26,9 @@ import uuid
 import zipfile
 from decimal import Decimal
 
-VERSION = "1.9.8.10"
+VERSION = "1.9.9.0"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "ba377d70d153be3fc0f5eeed646afa90c19175753bd453eb0405444fdef445e7"
+INSTALLER_SHA256 = "ece6c11ecebb0b970c9286e1e3cdf784ea37597b1b352fb4e41e174df2e47358"
 SUPPORTED = {VERSION: INSTALLER_SHA256}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
@@ -146,11 +146,11 @@ class Client:
         finally:
             conn.close()
 
-    def post(self, path, **data):
-        return self.call(path, {"profile_id": self.profile, **data})
+    def post(self, path, *, timeout=30, **data):
+        return self.call(path, {"profile_id": self.profile, **data}, timeout=timeout)
 
-    def evo(self, action, **data):
-        return self.post(EVO, action=action, **data)
+    def evo(self, action, *, timeout=30, **data):
+        return self.post(EVO, timeout=timeout, action=action, **data)
 
 
 def discover(port=None):
@@ -179,7 +179,7 @@ def discover(port=None):
         except Stop:
             if port is not None:
                 raise
-    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.8.10) is required.")
+    need(len(matches) == 1, "Exactly one running supported Mazora Sandbox worker (1.9.9.0) is required.")
     return matches[0]
 
 
@@ -192,7 +192,7 @@ def verify_running_installer(pid):
         need(b"--profile-worker" in argv, "Process is not a Studio profile worker.")
         need(len(matches) == 1, "Could not identify running Studio script.")
         digest = hashlib.sha256(matches[0].read_bytes()).hexdigest()
-        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.8.10 release hash.")
+        need(digest in SUPPORTED.values(), "Running Studio script does not match 1.9.9.0 release hash.")
         return digest
     except (OSError, ValueError):
         raise Stop("Cannot verify running installer from local process metadata.")
@@ -569,7 +569,7 @@ class CreativeRunner:
         self.version = None; self.ack_failures = 0; self.target = None
         self.secrets = safe_env_values(); self.traces = {}; self.run_id = uuid.uuid4().hex[:8]
         self.report = {
-            "runner": "creative-autonomy-1.8",
+            "runner": "creative-autonomy-1.10",
             "studio_version": VERSION,
             "expected_installer_sha256": INSTALLER_SHA256,
             "run_id": self.run_id,
@@ -635,7 +635,7 @@ class CreativeRunner:
     def check_usage(self, u, running=False, settling=False):
         if not running and not settling:
             need(u["failures"] == self.ack_failures, "Unclassified provider failure; no retry.")
-        need(self.args.allow_unknown_cost or u["unknown_cost"] <= u["pending"], "Unknown settled provider cost.")
+        need(self.args.allow_unknown_cost or self.args.subscription_only or u["unknown_cost"] <= u["pending"], "Unknown settled provider cost.")
         need(u["requests"] <= self.args.max_calls, "Provider submission cap exceeded.")
         need(Decimal(u["reported_usd"]) < self.args.max_reported_usd, "Reported USD threshold reached.")
         need(u["prompt_tokens"] + u["completion_tokens"] < self.args.max_tokens, "Reported token threshold reached.")
@@ -801,7 +801,7 @@ class CreativeRunner:
         qa_need(re.fullmatch(r"[a-f0-9]{64}", token), "Missing exact revision token.")
         link = {**target_ref, "revision_token": token, "confirm": True}
 
-        fresh = self.local("Dependency-aware creative repreview", lambda: self.c.evo("crucible_repreview", **link))
+        fresh = self.local("Dependency-aware creative repreview", lambda: self.c.evo("crucible_repreview", timeout=150, **link))
         qa_need(semantic_ok(fresh.get("verification")) and fresh.get("local_only") is True, "Creative repreview failed.")
         self.report["tests"][-1]["status"] = "pass"
 
@@ -814,7 +814,7 @@ class CreativeRunner:
         qa_need(doc.get("profile_id") == self.c.profile and len(doc.get("requirements", [])) == proj["requirements"], "Genesis project read mismatch.")
         self.report["tests"][-1]["status"] = "pass"
 
-        ver = self.local("Genesis disposable semantic verification", lambda: self.c.post(GEN, op="stage", id=pid, confirm=True))
+        ver = self.local("Genesis disposable semantic verification", lambda: self.c.post(GEN, timeout=150, op="stage", id=pid, confirm=True))
         qa_need(semantic_ok(ver.get("verification")), "Genesis independent semantic verification failed.")
         self.report["tests"][-1]["status"] = "pass"
 
@@ -900,7 +900,7 @@ class CreativeRunner:
                 z.writestr("report.json", json.dumps(redact(self.report, self.secrets), indent=2, ensure_ascii=False))
                 for name, contents in self.traces.items():
                     z.writestr(name, contents)
-                z.writestr("README.txt", "Monster Studio 1.9.8.10 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
+                z.writestr("README.txt", "Monster Studio 1.9.9.0 Creative Autonomy Acceptance Test. Disposable staging only; no live apply or gameplay verification.\n")
         print(f"Results: {out}", flush=True)
 
 

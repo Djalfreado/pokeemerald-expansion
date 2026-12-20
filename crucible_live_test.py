@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monster Studio 1.9.7.2–1.9.7.6 controlled Sandbox acceptance runner (stdlib only).
+"""Monster Studio 1.9.7.2–1.9.7.7 controlled Sandbox acceptance runner (stdlib only).
 Default command is a local preflight; --live requires --subscription-only
 (attestation that NanoGPT key is subscription-only).
 No external network, live apply, builds, resets, profile launches or retries.
@@ -21,10 +21,10 @@ import uuid
 import zipfile
 from decimal import Decimal, InvalidOperation
 
-VERSION = "1.9.7.6"
+VERSION = "1.9.7.7"
 MODEL = "z-ai/glm-5.3"
-INSTALLER_SHA256 = "149272d563e7f87cad08ffeba526c91b2d45f85d504031d4a7541aef8bcf6bdb"
-SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.5":"020c2872464ae263757c0747eed54702ac1c06275ea59b93ec77d480355e4e26", "1.9.7.4":"b4cdcffd3b7ba75916456dfedb54f5b121251dc0b0d34330c93dec95a84816e6", "1.9.7.3":"194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58", "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
+INSTALLER_SHA256 = "4c3eb6d24c882c9751dbc75416fcb5b263d8cdad4b1312f6597011340c95e21b"
+SUPPORTED = {VERSION: INSTALLER_SHA256, "1.9.7.6":"149272d563e7f87cad08ffeba526c91b2d45f85d504031d4a7541aef8bcf6bdb", "1.9.7.5":"020c2872464ae263757c0747eed54702ac1c06275ea59b93ec77d480355e4e26", "1.9.7.4":"b4cdcffd3b7ba75916456dfedb54f5b121251dc0b0d34330c93dec95a84816e6", "1.9.7.3":"194b5cc8ff11e73685f101953d7613100313af73632a150b2ec8bacceadb4d58", "1.9.7.2":"f5f3184dc5af47d2594ef2ed8e5e1e0eeeea7458e2f4861feeaaddd0b8ce259e"}
 PROFILE = "Mazora Sandbox"
 EVO = "/porygon/evolution"
 DIAG = "/forensic-diagnostics"
@@ -265,7 +265,7 @@ class Runner:
         self.chat_ids=set(); self.turn_ids=set(); self.current=None; self.uncertain=False
         self.version=None; self.ack_failures=0
         self.secrets=safe_env_values(); self.traces={}; self.run_id=uuid.uuid4().hex[:10]
-        self.report={"runner":"1.4","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
+        self.report={"runner":"1.5","studio_version":VERSION,"expected_installer_sha256":INSTALLER_SHA256,"run_id":self.run_id,"started":dt.datetime.now(dt.timezone.utc).isoformat(),"checks":[],"tests":[],"cleanup":[],"billing":"not verified independently"}
 
     def log(self,kind,**row):
         self.report[kind].append(row)
